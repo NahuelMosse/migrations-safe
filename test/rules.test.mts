@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findings, ids } from './helpers.mjs';
+import type { RunnerId } from '../skills/migrations-safe/scripts/lib/runners.mjs';
+import type { LintOptions } from './helpers.mts';
+import { findings, ids } from './helpers.mts';
 
-const has = (sql, rule, ctx) => assert.ok(ids(sql, ctx).includes(rule), `expected ${rule}, got ${ids(sql, ctx)}`);
-const lacks = (sql, rule, ctx) => assert.ok(!ids(sql, ctx).includes(rule), `unexpected ${rule}`);
+const has = (sql: string, rule: string, ctx?: LintOptions) => assert.ok(ids(sql, ctx).includes(rule), `expected ${rule}, got ${ids(sql, ctx)}`);
+const lacks = (sql: string, rule: string, ctx?: LintOptions) => assert.ok(!ids(sql, ctx).includes(rule), `unexpected ${rule}`);
 
 test('ADD COLUMN is read as a whole: type arguments with commas do not cut the definition', () => {
   has('ALTER TABLE orders ADD COLUMN amount numeric(12,2) NOT NULL;', 'not-null-without-default');
@@ -28,7 +30,7 @@ test('volatile-default: now() does not rewrite since PG 11 and literals are not 
 });
 
 test('lock rules on existing tables are errors; hygiene rules stay warnings', () => {
-  const level = (sql, rule, ctx) => findings(sql, ctx).find((f) => f.rule === rule)?.level;
+  const level = (sql: string, rule: string, ctx?: LintOptions) => findings(sql, ctx).find((f) => f.rule === rule)?.level;
   assert.equal(level('CREATE INDEX i ON orders (a);', 'index-without-concurrently'), 'error');
   assert.equal(level('ALTER TABLE orders ADD FOREIGN KEY (c) REFERENCES c (id);', 'constraint-without-not-valid'), 'error');
   assert.equal(level('ALTER TABLE orders ALTER COLUMN a SET NOT NULL;', 'set-not-null'), 'error');
@@ -68,7 +70,7 @@ test('new data-loss and lock rules', () => {
 test('lock_timeout counts only when set before the first ALTER', () => {
   has("ALTER TABLE orders ADD COLUMN c int; SET lock_timeout = '5s';", 'missing-lock-timeout');
   const late = findings("ALTER TABLE orders ADD COLUMN c int; SET lock_timeout = '5s';").find((f) => f.rule === 'missing-lock-timeout');
-  assert.match(late.message, /after the first ALTER/);
+  assert.match(late!.message, /after the first ALTER/);
   lacks("SET lock_timeout = '5s'; ALTER TABLE orders ADD COLUMN c int;", 'missing-lock-timeout');
   lacks("SET SESSION lock_timeout = '5s'; ALTER TABLE orders ADD COLUMN c int;", 'missing-lock-timeout');
   lacks("SET LOCAL lock_timeout = '5s'; ALTER TABLE orders ADD COLUMN c int;", 'missing-lock-timeout');
@@ -108,7 +110,7 @@ test('dialect: directive, project dialect and syntax all override the PostgreSQL
 
 test('identifiers keep their written case in messages', () => {
   const f = findings('ALTER TABLE "Order" DROP COLUMN note;').find((x) => x.rule === 'drop-column');
-  assert.match(f.message, /of Order:/);
+  assert.match(f!.message, /of Order:/);
 });
 
 test('rename-column does not fire on RENAME CONSTRAINT or RENAME INDEX', () => {
@@ -141,7 +143,7 @@ PRAGMA foreign_keys=ON;`;
   assert.match(f[0].message, /priority/);
   const schema = new Map([['tasks', new Set(['id', 'title', 'priority'])]]);
   const loses = findings(rebuild(), { dialect: 'sqlite', schema }).find((x) => x.rule === 'rebuild-drops-column');
-  assert.match(loses.message, /priority/);
+  assert.match(loses!.message, /priority/);
   const keeps = new Map([['tasks', new Set(['id', 'title'])]]);
   // Prisma runs the file in an implicit transaction, where its own PRAGMA foreign_keys=OFF does nothing
   assert.deepEqual(ids(rebuild(), { dialect: 'sqlite', schema: keeps, runner: 'prisma' }), ['transaction-conflict']);
@@ -155,14 +157,14 @@ DROP TABLE t;
 ALTER TABLE new_t RENAME TO t;`;
   const schema = new Map([['t', new Set(['id', 'a', 'b'])]]);
   const f = findings(sql, { dialect: 'sqlite', schema }).find((x) => x.rule === 'rebuild-drops-column');
-  assert.match(f.message, /\bb\b/);
+  assert.match(f!.message, /\bb\b/);
 });
 
 test('transactions: the runner wraps the file, so CONCURRENTLY needs its no-transaction marker', () => {
   const goose = (extra = '') => `${extra}-- +goose Up\nCREATE INDEX CONCURRENTLY i ON orders (a);\n-- +goose Down\nDROP INDEX CONCURRENTLY i;\n`;
   has(goose(), 'concurrently-in-transaction', { runner: 'goose' });
   lacks(goose('-- +goose NO TRANSACTION\n'), 'concurrently-in-transaction', { runner: 'goose' });
-  const dbmate = (flag) => `-- migrate:up${flag}\nCREATE INDEX CONCURRENTLY i ON orders (a);\n-- migrate:down\nDROP INDEX i;\n`;
+  const dbmate = (flag: string) => `-- migrate:up${flag}\nCREATE INDEX CONCURRENTLY i ON orders (a);\n-- migrate:down\nDROP INDEX i;\n`;
   has(dbmate(''), 'concurrently-in-transaction', { runner: 'dbmate' });
   lacks(dbmate(' transaction:false'), 'concurrently-in-transaction', { runner: 'dbmate' });
   lacks('-- atlas:txmode none\nCREATE INDEX CONCURRENTLY i ON orders (a);', 'concurrently-in-transaction', { runner: 'atlas' });
@@ -201,13 +203,13 @@ PRAGMA foreign_keys=ON;`;
     1,
     'implicit-transaction runners too',
   );
-  assert.equal(findings(rebuild, { dialect: 'sqlite', runner: 'goose' }).find((f) => f.rule === 'transaction-conflict').level, 'error');
+  assert.equal(findings(rebuild, { dialect: 'sqlite', runner: 'goose' }).find((f) => f.rule === 'transaction-conflict')!.level, 'error');
   assert.ok(!ids(`-- +goose NO TRANSACTION\n${rebuild}`, { dialect: 'sqlite', runner: 'goose' }).includes('transaction-conflict'));
   assert.deepEqual(ids(rebuild, { dialect: 'sqlite', runner: 'raw' }), ['not-atomic']);
   const begin = findings('BEGIN; CREATE TABLE a (id int); COMMIT;', { dialect: 'sqlite', runner: 'drizzle' }).find((f) => f.rule === 'transaction-conflict');
-  assert.equal(begin.level, 'error');
+  assert.equal(begin!.level, 'error');
   const pg = findings('BEGIN; CREATE TABLE a (id int); COMMIT;', { runner: 'flyway' }).find((f) => f.rule === 'transaction-conflict');
-  assert.equal(pg.level, 'warning');
+  assert.equal(pg!.level, 'warning');
   lacks('BEGIN; CREATE TABLE a (id int); COMMIT;', 'transaction-conflict', { runner: 'raw' });
   lacks('BEGIN; CREATE TABLE a (id int); COMMIT;', 'transaction-conflict', { runner: 'golang-migrate' });
 });
@@ -225,7 +227,7 @@ test('inside a table created by the same file nothing is data loss', () => {
 });
 
 test('SQL a runner generated (stdin) shows its own transaction: BEGIN means wrapped, none means not', () => {
-  const generated = (sql, runner = 'django') => ids(sql, { runner, generated: true });
+  const generated = (sql: string, runner: RunnerId = 'django') => ids(sql, { runner, generated: true });
   assert.ok(!generated('BEGIN; CREATE TABLE a (id int); CREATE TABLE b (id int); COMMIT;').includes('transaction-conflict'));
   assert.ok(!generated('BEGIN; CREATE TABLE a (id int); CREATE TABLE b (id int); COMMIT;').includes('not-atomic'));
   assert.ok(generated('CREATE TABLE a (id int); CREATE TABLE b (id int);').includes('not-atomic'));
@@ -247,9 +249,9 @@ test('unique-on-nullable: a unique key over a column the migration declares null
   has('CREATE TABLE u (id int PRIMARY KEY, email varchar(200), UNIQUE KEY uk_email (email(50)));', 'unique-on-nullable', { dialect: 'mysql' });
   has('CREATE TABLE u (id NUMBER PRIMARY KEY, email VARCHAR2(200) UNIQUE);', 'unique-on-nullable', { dialect: 'oracle' });
   const f = findings('CREATE TABLE u (a int NOT NULL, b int, UNIQUE (a, b));').find((x) => x.rule === 'unique-on-nullable');
-  assert.equal(f.level, 'warning');
-  assert.match(f.message, /does not stop duplicates when b is NULL/);
-  assert.match(f.message, /NOT NULL.*NULLS NOT DISTINCT \(PostgreSQL 15\+\).*sentinel/);
+  assert.equal(f!.level, 'warning');
+  assert.match(f!.message, /does not stop duplicates when b is NULL/);
+  assert.match(f!.message, /NOT NULL.*NULLS NOT DISTINCT \(PostgreSQL 15\+\).*sentinel/);
 });
 
 test('unique-on-nullable: quiet for NOT NULL, primary keys, NULLS NOT DISTINCT, IS NOT NULL partial indexes and undeclared columns', () => {

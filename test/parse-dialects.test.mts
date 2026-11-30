@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Dialect } from '../skills/migrations-safe/scripts/lib/types.mjs';
 import { name, parse, splitTopLevel } from '../skills/migrations-safe/scripts/lib/parse.mjs';
 
-const texts = (sql, dialect) => parse(sql, { dialect }).statements.map((s) => s.text);
+const texts = (sql: string, dialect: Dialect) => parse(sql, { dialect }).statements.map((s) => s.text);
 
 test('T-SQL: GO ends a batch only on a line of its own, with an optional count and comment', () => {
   const s = parse("CREATE TABLE a (x int)\nGO 2 -- twice\nINSERT INTO a VALUES ('\nGO\n')\ngo\nDROP TABLE a\n", { dialect: 'mssql' }).statements;

@@ -5,14 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { splitArgs } from '../skills/migrations-safe/scripts/lib/args-env.mjs';
-import { ROOT, put, scratch } from './helpers.mjs';
+import { ROOT, put, scratch } from './helpers.mts';
 
 const text = readFileSync(join(ROOT, 'action.yml'), 'utf8');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 
 // action.yml is flat enough to read without a YAML dependency: `key: value` lines, one level of nesting per input.
-const scalar = (line) => line.trim().replace(/^'(.*)'$/, '$1');
-const inputDefault = (name) => {
+const scalar = (line: string) => line.trim().replace(/^'(.*)'$/, '$1');
+const inputDefault = (name: string) => {
   const m = text.match(new RegExp(`^  ${name}:\\n(?:    .*\\n)*?    default: (.+)$`, 'm'));
   assert.ok(m, `input ${name} has a default`);
   return scalar(m[1]);
@@ -38,7 +38,7 @@ test('the single run line invokes the packaged bin with the lint command, from t
 
 // What the run line does at run time: the bin takes MSAFE_ARGS, splits it and runs lint; nothing in it is expanded.
 const BIN = join(ROOT, ...pkg.bin['migrations-safe'].split('/'));
-const viaEnv = (value, cwd) =>
+const viaEnv = (value: string, cwd: string) =>
   spawnSync(process.execPath, [BIN, 'lint', '--args-from-env', 'MSAFE_ARGS'], { cwd, encoding: 'utf8', env: { ...process.env, MSAFE_ARGS: value } });
 
 test('splitArgs reads shell quoting and expands nothing', () => {

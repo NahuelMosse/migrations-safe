@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { FIXTURES, SKILL, node, put, scratch } from './helpers.mjs';
+import type { RunOptions } from './helpers.mts';
+import { FIXTURES, SKILL, node, put, scratch } from './helpers.mts';
 
 const BIN = join(SKILL, 'scripts', 'migrations-safe.mjs');
-const bin = (args, opts) => node(BIN, args, opts);
+const bin = (args: string[], opts?: RunOptions) => node(BIN, args, opts);
 
 test('no command and an unknown command exit 2 with the usage', () => {
   const none = bin([]);

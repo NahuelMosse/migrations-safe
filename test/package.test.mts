@@ -6,18 +6,18 @@ import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { FIXTURES, ROOT, SKILL } from './helpers.mjs';
+import { FIXTURES, ROOT, SKILL } from './helpers.mts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const run = promisify(execFile);
-const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
+const json = (...p: string[]) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const tempDir = () => mkdtempSync(join(tmpdir(), 'msafe-pkg-'));
 
 // npm is a .cmd shim on Windows, which only runs through a shell; every argument passed here is a plain word or a path without spaces.
-const npm = (args, cwd) =>
+const npm = (args: string[], cwd?: string) =>
   run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 16 * 1024 * 1024 });
-const node = (args, cwd) =>
+const node = (args: string[], cwd?: string) =>
   run(process.execPath, args, { cwd, encoding: 'utf8' }).then(
     (r) => ({ code: 0, ...r }),
     (e) => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }),
@@ -39,7 +39,7 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   const { stdout } = await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', dest], ROOT);
   const [packed] = JSON.parse(stdout.slice(stdout.indexOf('[')));
   assert.ok(existsSync(join(dest, packed.filename)), `npm reported ${packed.filename}`);
-  assert.deepEqual(packed.files.map((f) => f.path).sort(), json('test', 'expected-package-files.json'));
+  assert.deepEqual(packed.files.map((f: { path: string }) => f.path).sort(), json('test', 'expected-package-files.json'));
 
   const project = tempDir();
   writeFileSync(join(project, 'package.json'), '{"name":"consumer","private":true}');
@@ -67,7 +67,7 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   assert.equal(rehearsal.code, 0, rehearsal.stdout + rehearsal.stderr);
 });
 
-const sourceFiles = (dir) =>
+const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
   );

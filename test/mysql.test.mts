@@ -3,21 +3,22 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseMysqlVersion } from '../skills/migrations-safe/scripts/lib/mysql.mjs';
 import { projectServerVersion } from '../skills/migrations-safe/scripts/lib/server-version.mjs';
-const projectMysqlVersion = (p) => projectServerVersion(p, 'mysql');
+const projectMysqlVersion = (p: string) => projectServerVersion(p, 'mysql');
 import { RULES } from '../skills/migrations-safe/scripts/lib/rules.mjs';
-import { findings, ids, lintCli, put, scratch } from './helpers.mjs';
+import type { LintOptions } from './helpers.mts';
+import { findings, ids, lintCli, put, scratch } from './helpers.mts';
 
-const my = (sql, ctx = {}) => ids(sql, { dialect: 'mysql', ...ctx });
-const ver = (v) => ({ mysqlVersion: parseMysqlVersion(v) });
+const my = (sql: string, ctx: LintOptions = {}) => ids(sql, { dialect: 'mysql', ...ctx });
+const ver = (v: string) => ({ mysqlVersion: parseMysqlVersion(v)! });
 const SET = 'SET SESSION lock_wait_timeout = 5;\n';
-const has = (sql, rule, ctx) => assert.ok(my(sql, ctx).includes(rule), `expected ${rule}, got ${my(sql, ctx)}`);
-const lacks = (sql, rule, ctx) => assert.ok(!my(sql, ctx).includes(rule), `unexpected ${rule}`);
+const has = (sql: string, rule: string, ctx?: LintOptions) => assert.ok(my(sql, ctx).includes(rule), `expected ${rule}, got ${my(sql, ctx)}`);
+const lacks = (sql: string, rule: string, ctx?: LintOptions) => assert.ok(!my(sql, ctx).includes(rule), `unexpected ${rule}`);
 
 test('versions parse with flavor, optional patch and any separator', () => {
   assert.deepEqual(parseMysqlVersion('8.0.28'), { flavor: 'mysql', major: 8, minor: 0, patch: 28, label: 'MySQL 8.0.28' });
-  assert.equal(parseMysqlVersion('mariadb:10.6').label, 'MariaDB 10.6');
-  assert.equal(parseMysqlVersion('mariadb-10.11.4').patch, 4);
-  assert.equal(parseMysqlVersion('mysql:8.4').minor, 4);
+  assert.equal(parseMysqlVersion('mariadb:10.6')!.label, 'MariaDB 10.6');
+  assert.equal(parseMysqlVersion('mariadb-10.11.4')!.patch, 4);
+  assert.equal(parseMysqlVersion('mysql:8.4')!.minor, 4);
   assert.equal(parseMysqlVersion('latest'), null);
 });
 
@@ -36,7 +37,7 @@ test('mysql-lock-wait-timeout: any DDL on an existing table needs lock_wait_time
   has('DROP INDEX i ON t;', 'mysql-lock-wait-timeout');
   lacks('CREATE TABLE n (id int);', 'mysql-lock-wait-timeout');
   lacks('ALTER TABLE t ADD COLUMN c int NULL;', 'mysql-lock-wait-timeout', { dialect: 'postgres' });
-  assert.equal(RULES.find((r) => r.id === 'mysql-lock-wait-timeout').level, 'warning');
+  assert.equal(RULES.find((r) => r.id === 'mysql-lock-wait-timeout')!.level, 'warning');
 });
 
 test('mysql-algorithm-unsupported: INSTANT needs the right server and operation', () => {
@@ -66,7 +67,7 @@ test('mysql-add-foreign-key and mysql-fk-implicit-index', () => {
   has(`${SET}${fk}`, 'mysql-fk-implicit-index');
   lacks(`${SET}ALTER TABLE t ADD INDEX i (user_id), ADD FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=COPY;`, 'mysql-fk-implicit-index');
   lacks(`${SET}CREATE INDEX i ON t (user_id);\n${fk}`, 'mysql-fk-implicit-index');
-  const shared = { enums: new Map(), indexed: new Map(), instantVersions: new Map() };
+  const shared: LintOptions = { enums: new Map(), indexed: new Map(), instantVersions: new Map() };
   my('CREATE TABLE t (id int, user_id int, KEY k (user_id));', shared);
   lacks(`${SET}${fk}`, 'mysql-fk-implicit-index', shared);
   has(`${SET}${fk}`, 'mysql-add-foreign-key', shared);
@@ -95,13 +96,13 @@ test('mysql-charset-conversion: CONVERT TO and column charset or collation chang
 
 test('mysql-enum-change: append is fine, reorder and storage growth are not, unknown is a warning', () => {
   // the definition comes from an earlier migration (the table is not new in the file that changes it)
-  const earlier = (create) => {
-    const shared = { enums: new Map(), indexed: new Map(), instantVersions: new Map() };
+  const earlier = (create: string) => {
+    const shared: LintOptions = { enums: new Map(), indexed: new Map(), instantVersions: new Map() };
     my(create, shared);
     return shared;
   };
   const create = "CREATE TABLE t (id int, status ENUM('a','b','c'), tags SET('x','y'));";
-  const alter = (def) => `${SET}ALTER TABLE t MODIFY COLUMN ${def}, ALGORITHM=INSTANT;`;
+  const alter = (def: string) => `${SET}ALTER TABLE t MODIFY COLUMN ${def}, ALGORITHM=INSTANT;`;
   const after = () => earlier(create);
   lacks(alter("status ENUM('a','b','c','d')"), 'mysql-enum-change', after());
   lacks(alter("status ENUM('a','b','c','d')"), 'change-column-type', after());
@@ -113,8 +114,8 @@ test('mysql-enum-change: append is fine, reorder and storage growth are not, unk
   const eight = Array.from({ length: 8 }, (_, i) => `'m${i}'`).join(',');
   has(`${SET}ALTER TABLE t MODIFY COLUMN s SET(${nine}), ALGORITHM=COPY;`, 'mysql-enum-change', earlier(`CREATE TABLE t (id int, s SET(${eight}));`));
   const unknown = findings(alter("status ENUM('a','b')"), { dialect: 'mysql' }).find((f) => f.rule === 'mysql-enum-change');
-  assert.equal(unknown.level, 'warning');
-  assert.equal(findings(alter("status ENUM('b','a','c')"), { dialect: 'mysql', ...after() }).find((f) => f.rule === 'mysql-enum-change').level, 'error');
+  assert.equal(unknown!.level, 'warning');
+  assert.equal(findings(alter("status ENUM('b','a','c')"), { dialect: 'mysql', ...after() }).find((f) => f.rule === 'mysql-enum-change')!.level, 'error');
   // an ALTER that adds the column teaches the next one its members
   lacks(
     `${SET}ALTER TABLE t ADD COLUMN k ENUM('a','b'), ALGORITHM=INSTANT;\nALTER TABLE t MODIFY COLUMN k ENUM('a','b','c'), ALGORITHM=INSTANT;`,
@@ -152,9 +153,9 @@ test('mysql-change-column-rename: CHANGE restates the definition, RENAME COLUMN 
 });
 
 test('mysql-instant-row-versions: counts instant add/drop per table across files, a rebuild resets it', () => {
-  const add = (n) => `ALTER TABLE t ADD COLUMN c${n} int NULL, ALGORITHM=INSTANT;`;
-  const many = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => add(from + i)).join('\n');
-  const hit = (sql, ctx) => findings(`${SET}${sql}`, { dialect: 'mysql', ...ctx }).filter((f) => f.rule === 'mysql-instant-row-versions');
+  const add = (n: number) => `ALTER TABLE t ADD COLUMN c${n} int NULL, ALGORITHM=INSTANT;`;
+  const many = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => add(from + i)).join('\n');
+  const hit = (sql: string, ctx?: LintOptions) => findings(`${SET}${sql}`, { dialect: 'mysql', ...ctx }).filter((f) => f.rule === 'mysql-instant-row-versions');
   assert.equal(hit(many(1, 55)).length, 0);
   assert.equal(hit(many(1, 60)).length, 5);
   assert.match(hit(many(1, 56))[0].message, /56th instant/);
@@ -182,8 +183,8 @@ test('--mysql-version changes the findings and the note names the version and wh
     'migrations/0001_add.sql',
     `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`t\` ADD COLUMN \`c\` int NULL AFTER \`b\`, ALGORITHM=INSTANT;\n`,
   );
-  const run = (...extra) => lintCli([join(dir, 'migrations'), '--format', 'json', ...extra]);
-  const rules = (r) => JSON.parse(r.out).findings.map((f) => f.rule);
+  const run = (...extra: string[]) => lintCli([join(dir, 'migrations'), '--format', 'json', ...extra]);
+  const rules = (r: { out: string }): string[] => JSON.parse(r.out).findings.map((f: { rule: string }) => f.rule);
   assert.deepEqual(rules(run()), []);
   assert.deepEqual(rules(run('--mysql-version', '8.0.28')).sort(), ['mysql-algorithm-unsupported', 'mysql-column-position']);
   assert.deepEqual(rules(run('--mysql-version', 'mariadb-10.6')), []);
@@ -204,11 +205,11 @@ test('the server version is read from a compose file or workflow next to the mig
     '-- migration-lint: irreversible -- test\nSET SESSION lock_wait_timeout = 5;\nALTER TABLE `t` ADD COLUMN `c` int NULL AFTER `b`, ALGORITHM=INSTANT;\n',
   );
   const found = projectMysqlVersion(join(dir, 'db/migrations'));
-  assert.equal(found.version.label, 'MySQL 8.0.28');
+  assert.equal(found!.version.label, 'MySQL 8.0.28');
   const r = lintCli([join(dir, 'db/migrations'), '--format', 'json']);
   assert.deepEqual(
     JSON.parse(r.out)
-      .findings.map((f) => f.rule)
+      .findings.map((f: { rule: string }) => f.rule)
       .sort(),
     ['mysql-algorithm-unsupported', 'mysql-column-position'],
   );
@@ -220,27 +221,27 @@ test('the server version is read from a compose file or workflow next to the mig
   put(dir, '.github/workflows/ci.yml', 'jobs:\n  t:\n    services:\n      db:\n        image: mysql:8.0.20\n');
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: mysql:5.7\n');
   const conflict = projectMysqlVersion(join(dir, 'db/migrations'));
-  assert.equal(conflict.version.label, 'MySQL 5.7');
-  assert.deepEqual(conflict.conflict.sort(), ['MySQL 5.7', 'MySQL 8.0.20']);
+  assert.equal(conflict!.version.label, 'MySQL 5.7');
+  assert.deepEqual(conflict!.conflict!.sort(), ['MySQL 5.7', 'MySQL 8.0.20']);
   const noted = JSON.parse(lintCli([join(dir, 'db/migrations'), '--format', 'json']).out).notes.join('\n');
   assert.match(noted, /disagree \(MySQL 5\.7, MySQL 8\.0\.20\): using the oldest, MySQL 5\.7/);
   put(dir, '.github/workflows/ci.yml', 'jobs:\n  t:\n    services:\n      db:\n        image: mysql:8.0.28\n');
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: mysql:8.0.28\n');
-  assert.equal(projectMysqlVersion(join(dir, 'db/migrations')).conflict, null);
+  assert.equal(projectMysqlVersion(join(dir, 'db/migrations'))!.conflict, null);
   // a tag without minor ("mysql:8", "mariadb:11") is read as the newest of that major
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: mysql:8\n');
   put(dir, '.github/workflows/ci.yml', 'name: ci\n');
-  assert.equal(projectMysqlVersion(join(dir, 'db/migrations')).version.major, 8);
-  assert.match(projectMysqlVersion(join(dir, 'db/migrations')).version.label, /MySQL 8 \(newest minor\)/);
+  assert.equal(projectMysqlVersion(join(dir, 'db/migrations'))!.version.major, 8);
+  assert.match(projectMysqlVersion(join(dir, 'db/migrations'))!.version.label, /MySQL 8 \(newest minor\)/);
 });
 
 // What earlier migrations taught: shared maps filled by linting the CREATE TABLE first.
-const afterCreate = (create, version) => {
-  const shared = { enums: new Map(), indexed: new Map(), defs: new Map(), instantVersions: new Map(), ...(version ? ver(version) : {}) };
+const afterCreate = (create: string, version?: string) => {
+  const shared: LintOptions = { enums: new Map(), indexed: new Map(), defs: new Map(), instantVersions: new Map(), ...(version ? ver(version) : {}) };
   my(create, shared);
   return shared;
 };
-const level = (sql, rule, ctx) => findings(sql, { dialect: 'mysql', ...ctx }).find((f) => f.rule === rule)?.level;
+const level = (sql: string, rule: string, ctx?: LintOptions) => findings(sql, { dialect: 'mysql', ...ctx }).find((f) => f.rule === rule)?.level;
 
 test('S4: error-level algorithm findings are limited to what the server really rejects', () => {
   const t = afterCreate('CREATE TABLE t (id int, a int NULL, name varchar(50) NOT NULL, note text);');
@@ -275,12 +276,12 @@ test('S4: error-level algorithm findings are limited to what the server really r
   const copy = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...maria }).find(
     (f) => f.rule === 'mysql-drop-primary-key',
   );
-  assert.match(copy.message, /online on MariaDB 11\.2\+/);
-  assert.ok(!/writes are blocked/.test(copy.message));
+  assert.match(copy!.message, /online on MariaDB 11\.2\+/);
+  assert.ok(!/writes are blocked/.test(copy!.message));
   const old = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...ver('mariadb-10.6') }).find(
     (f) => f.rule === 'mysql-drop-primary-key',
   );
-  assert.match(old.message, /writes are blocked/);
+  assert.match(old!.message, /writes are blocked/);
   // CHANGE with a type change and INSTANT is flagged
   has(
     `${SET}ALTER TABLE t CHANGE COLUMN a a bigint NULL, ALGORITHM=INSTANT;`,
@@ -295,13 +296,13 @@ test('S5: INSTANT cannot be combined with a LOCK clause (ERROR 1221), and the no
   lacks(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported');
   lacks(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT, LOCK=DEFAULT;`, 'mysql-algorithm-unsupported');
   lacks(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INPLACE, LOCK=NONE;`, 'mysql-algorithm-unsupported');
-  const msg = findings('ALTER TABLE t ADD COLUMN c int NULL;', { dialect: 'mysql' }).find((f) => f.rule === 'mysql-no-algorithm').message;
+  const msg = findings('ALTER TABLE t ADD COLUMN c int NULL;', { dialect: 'mysql' }).find((f) => f.rule === 'mysql-no-algorithm')!.message;
   assert.ok(!/INSTANT\|INPLACE, LOCK=NONE/.test(msg));
   assert.match(msg, /ALGORITHM=INSTANT \(alone/);
   assert.match(
     findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT, LOCK=NONE;`, { dialect: 'mysql' }).find(
       (f) => f.rule === 'mysql-algorithm-unsupported',
-    ).message,
+    )!.message,
     /ERROR 1221/,
   );
 });
@@ -310,15 +311,15 @@ test('error codes in messages: 1800 where INSTANT does not exist, 1845 or 1846 o
   const old = findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT;`, { dialect: 'mysql', ...ver('5.7') }).find(
     (f) => f.rule === 'mysql-algorithm-unsupported',
   );
-  assert.match(old.message, /ERROR 1800/);
+  assert.match(old!.message, /ERROR 1800/);
   const fk = findings(`${SET}ALTER TABLE t ADD INDEX i (c), ALGORITHM=INSTANT;`, { dialect: 'mysql' }).find((f) => f.rule === 'mysql-algorithm-unsupported');
-  assert.match(fk.message, /ERROR 1845 or 1846/);
-  assert.ok(!/with ERROR 1845 instead/.test(fk.message));
+  assert.match(fk!.message, /ERROR 1845 or 1846/);
+  assert.ok(!/with ERROR 1845 instead/.test(fk!.message));
 });
 
 test('S6: MariaDB WAIT n / NOWAIT before the actions neither fire the timeout rule nor hide the action rules', () => {
   const drop = ids(`ALTER TABLE c NOWAIT DROP COLUMN note;`, { dialect: 'mysql' });
-  assert.ok(drop.includes('drop-column'), drop);
+  assert.ok(drop.includes('drop-column'), drop.join());
   assert.ok(!drop.includes('mysql-lock-wait-timeout'));
   has('ALTER TABLE c WAIT 5 ADD COLUMN v INT NOT NULL, ALGORITHM=INPLACE;', 'not-null-without-default');
   has('ALTER ONLINE TABLE c ADD COLUMN v INT NOT NULL;', 'not-null-without-default');
@@ -337,7 +338,7 @@ test('S8: ENUM members and indexes come from earlier files of the folder and fro
     'm/0002_alter.sql',
     `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`tickets\` MODIFY COLUMN \`status\` ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;\nSET SESSION foreign_key_checks = 0;\nALTER TABLE \`tickets\` ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=INPLACE;\n`,
   );
-  const rules = (args) => JSON.parse(lintCli([...args, '--format', 'json']).out).findings.map((f) => f.rule);
+  const rules = (args: string[]): string[] => JSON.parse(lintCli([...args, '--format', 'json']).out).findings.map((f: { rule: string }) => f.rule);
   // only the second file is linted: the first is replayed
   assert.deepEqual(rules([second]), []);
   // a file elsewhere with --schema
@@ -353,9 +354,10 @@ test('S8: ENUM members and indexes come from earlier files of the folder and fro
 });
 
 test('instant row versions: only from 8.0.29, and a statement with an index is not instant', () => {
-  const add = (n) => `ALTER TABLE t ADD COLUMN c${n} int NULL, ALGORITHM=INSTANT;`;
-  const many = (to) => Array.from({ length: to }, (_, i) => add(i + 1)).join('\n');
-  const hits = (sql, ctx) => findings(`${SET}${sql}`, { dialect: 'mysql', ...ctx }).filter((f) => f.rule === 'mysql-instant-row-versions').length;
+  const add = (n: number) => `ALTER TABLE t ADD COLUMN c${n} int NULL, ALGORITHM=INSTANT;`;
+  const many = (to: number) => Array.from({ length: to }, (_, i) => add(i + 1)).join('\n');
+  const hits = (sql: string, ctx?: LintOptions) =>
+    findings(`${SET}${sql}`, { dialect: 'mysql', ...ctx }).filter((f) => f.rule === 'mysql-instant-row-versions').length;
   assert.equal(hits(many(60), ver('8.0.28')), 0);
   assert.equal(hits(many(60), ver('8.0.29')), 5);
   const withIndex = Array.from({ length: 60 }, (_, i) => `ALTER TABLE t ADD COLUMN c${i} int NULL, ADD INDEX i${i} (c${i}), ALGORITHM=INPLACE;`).join('\n');
@@ -366,12 +368,12 @@ test('instant row versions: only from 8.0.29, and a statement with an index is n
 
 test('instant row versions of earlier files count in a --history style run (only the last file is linted)', (t) => {
   const dir = scratch(t);
-  const body = (from, to) =>
+  const body = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => `ALTER TABLE \`t\` ADD COLUMN \`c${from + i}\` int NULL, ALGORITHM=INSTANT;`).join('\n');
   put(dir, 'm/0001_create.sql', '-- migration-lint: irreversible -- test\nCREATE TABLE `t` (`id` int) ENGINE=InnoDB;\n');
   put(dir, 'm/0002_many.sql', `-- migration-lint: irreversible -- test\n${SET}${body(1, 55)}\n`);
   const last = put(dir, 'm/0003_more.sql', `-- migration-lint: irreversible -- test\n${SET}${body(56, 58)}\n`);
-  const found = JSON.parse(lintCli([last, '--format', 'json']).out).findings.filter((f) => f.rule === 'mysql-instant-row-versions');
+  const found = JSON.parse(lintCli([last, '--format', 'json']).out).findings.filter((f: { rule: string }) => f.rule === 'mysql-instant-row-versions');
   assert.equal(found.length, 3);
   assert.match(found[0].message, /56th instant/);
 });

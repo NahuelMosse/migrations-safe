@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
@@ -16,23 +17,25 @@ import {
   parseEngine,
   seedBytes,
 } from '../skills/migrations-safe/scripts/lib/rehearse-docker.mjs';
-import { FIXTURES, REHEARSE_ANY, put, scratch } from './helpers.mjs';
+import type { PollSample } from '../skills/migrations-safe/scripts/lib/rehearse-docker.mjs';
+import type { EngineSpec, RunOptions as EngineRunOptions, ScriptInputOptions } from '../skills/migrations-safe/scripts/lib/engines/shared.mjs';
+import { FIXTURES, REHEARSE_ANY, put, scratch } from './helpers.mts';
 
 // ── unit tests: no docker needed ─────────────────────────────────────────────────────────────────
 
-const cli = (args, { env, cwd } = {}) => {
+const cli = (args: string[], { env, cwd }: { env?: NodeJS.ProcessEnv; cwd?: string } = {}) => {
   const r = spawnSync(process.execPath, [REHEARSE_ANY, ...args], { encoding: 'utf8', env: env ?? process.env, cwd, windowsHide: true, timeout: 1500000 });
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
 // An environment whose PATH holds only `dir` (and nothing else): `docker` resolves to what the test puts there.
-const onlyPath = (dir) => {
+const onlyPath = (dir: string) => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
   return { ...env, PATH: dir };
 };
 
 // A `docker` command that answers like the script says: `body` is JavaScript with `args` in scope.
-const fakeDocker = (t, body) => {
+const fakeDocker = (t: TestContext, body: string) => {
   const dir = scratch(t);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'docker-fake.mjs'), `const args = process.argv.slice(2);\n${body}\n`);
@@ -122,7 +125,7 @@ test('the size of a .gz seed is its unpacked size, so the memory-backed data dir
 });
 
 test('locks of one table are merged across modes, and only tables that existed are reported', () => {
-  const sample = (t, ...rows) => ({ t, rows });
+  const sample = (t: number, ...rows: PollSample['rows']): PollSample => ({ t, rows });
   const samples = [
     sample(100, ['AccessExclusiveLock', 'public.orders'], ['ShareLock', 'public.orders'], ['AccessExclusiveLock', 'public.fresh']),
     sample(150, ['AccessExclusiveLock', 'public.orders'], ['ShareLock', 'public.orders']),
@@ -143,7 +146,7 @@ test('the owner of a container names the system: hostname, platform, under WSL t
   assert.equal(parts[1], process.platform);
   const distro = process.env.WSL_DISTRO_NAME ? 1 : 0;
   assert.equal(parts[2] && !parts[2].startsWith('boot-') ? parts[2] : undefined, process.env.WSL_DISTRO_NAME);
-  assert.equal(parts.length, 2 + distro + (parts.at(-1).startsWith('boot-') ? 1 : 0));
+  assert.equal(parts.length, 2 + distro + (parts.at(-1)!.startsWith('boot-') ? 1 : 0));
   assert.equal(ownerOf('h', 'linux', 'Ubuntu', 'abc'), 'h/linux/Ubuntu/boot-abc');
   assert.equal(ownerOf('h', 'linux', undefined, ''), 'h/linux');
 });
@@ -190,23 +193,24 @@ test('MySQL statements are sent with a statement delimiter that keeps compound s
 });
 
 test('error descriptions carry a position or code, never the text of the error', () => {
-  const pg = makeEngine({ kind: 'postgres', image: 'postgres:16' });
-  const my = makeEngine({ kind: 'mysql', image: 'mysql:8.4' });
+  const pg = makeEngine({ kind: 'postgres', image: 'postgres:16' } as EngineSpec);
+  const my = makeEngine({ kind: 'mysql', image: 'mysql:8.4' } as EngineSpec);
   assert.equal(pg.describeError('psql:<stdin>:12: ERROR:  duplicate key value violates unique constraint "u" DETAIL: Key (email)=(a@b.c)'), 'at line 12');
   assert.equal(my.describeError("ERROR 1062 (23000) at line 7: Duplicate entry 'a@b.c' for key 'u'"), 'ERROR 1062 (23000) at line 7');
 });
 
 test('SQL Server: --edition picks MSSQL_PID, Express stops at 10 GB, errors are described by number and line', () => {
-  const run = (tag, edition) => makeEngine({ kind: 'mssql', tag, image: `mcr.microsoft.com/mssql/server:${tag}` }, { edition }).runArgs({});
+  const run = (tag: string, edition: string | undefined) =>
+    makeEngine({ kind: 'mssql', tag, image: `mcr.microsoft.com/mssql/server:${tag}` }, { edition }).runArgs({} as EngineRunOptions);
   assert.ok(run('2022-latest', 'standard').includes('MSSQL_PID=Express'));
   assert.ok(run('2019-latest', undefined).includes('MSSQL_PID=Express'));
   assert.ok(run('2025-latest', 'standard').includes('MSSQL_PID=StandardDeveloper'));
   assert.ok(run('2022-latest', 'enterprise').includes('MSSQL_PID=Developer'));
   assert.ok(!run('2022-latest', 'standard').join(' ').includes('--tmpfs'), 'SQL Server needs O_DIRECT: no tmpfs');
   const big = 11 * 1024 ** 3;
-  assert.throws(() => makeEngine({ kind: 'mssql', tag: '2022-latest', image: 'x' }, { edition: 'standard' }).checkSeed(big), /stops at 10 GB per database/);
-  makeEngine({ kind: 'mssql', tag: '2022-latest', image: 'x' }, { edition: 'enterprise' }).checkSeed(big);
-  makeEngine({ kind: 'mssql', tag: '2025-latest', image: 'x' }, { edition: 'standard' }).checkSeed(big);
+  assert.throws(() => makeEngine({ kind: 'mssql', tag: '2022-latest', image: 'x' }, { edition: 'standard' }).checkSeed!(big), /stops at 10 GB per database/);
+  makeEngine({ kind: 'mssql', tag: '2022-latest', image: 'x' }, { edition: 'enterprise' }).checkSeed!(big);
+  makeEngine({ kind: 'mssql', tag: '2025-latest', image: 'x' }, { edition: 'standard' }).checkSeed!(big);
   const ms = makeEngine({ kind: 'mssql', tag: '2022-latest', image: 'x' });
   assert.equal(ms.describeError("Msg 2714, Level 16, State 6, Server 5fe6, Line 3\nThere is already an object named 'x'"), 'Msg 2714 at line 3');
   assert.deepEqual(ms.errorLines('Msg 4902, Level 16, State 1, Server s, Line 1\nCannot find the object "t" containing 5 rows'), [
@@ -233,11 +237,11 @@ test('Oracle and Db2 scripts are rebuilt from their statements for the client', 
   assert.ok(!ora.scriptArgs('c', { app: 'x', stopOnError: false }).join(' ').includes('WHENEVER SQLERROR'));
   assert.match(ora.pollInput(), /v\$lock[\s\S]*dba_ddl_locks[\s\S]*@@END/);
   assert.equal(ora.describeError('ORA-00942: table or view does not exist'), 'ORA-00942');
-  assert.match(ora.editionNote, /not emulated/);
+  assert.match(ora.editionNote!, /not emulated/);
   const noSlash = ora.scriptInput('ALTER TABLE t ADD (c NUMBER);\nBEGIN\n  NULL;\nEND;\n', { wrap: false, marks: true });
   assert.equal(noSlash.input, '', 'a script that would hang SQL*Plus is not sent');
-  assert.match(noSlash.error, /without its closing `\/`.*line 2.*oracle-missing-slash.*not run/);
-  assert.equal(ora.scriptInput('BEGIN\n  NULL;\nEND;\n/\nALTER TABLE t ADD (d NUMBER);\n', { marks: false }).error, undefined);
+  assert.match(noSlash.error!, /without its closing `\/`.*line 2.*oracle-missing-slash.*not run/);
+  assert.equal(ora.scriptInput('BEGIN\n  NULL;\nEND;\n/\nALTER TABLE t ADD (d NUMBER);\n', { marks: false } as ScriptInputOptions).error, undefined);
   const db2 = makeEngine({ kind: 'db2', tag: '11.5.9.0', image: 'x' }, {});
   const d = db2.scriptInput(
     '--#SET TERMINATOR @\nCREATE TRIGGER x AFTER INSERT ON t FOR EACH ROW BEGIN ATOMIC SELECT 1 FROM sysibm.sysdummy1; END@\nALTER TABLE t ADD COLUMN c INTEGER@\n',
@@ -249,8 +253,8 @@ test('Oracle and Db2 scripts are rebuilt from their statements for the client', 
   assert.match(db2.scriptArgs('c', { app: 'a', stopOnError: true }).join(' '), /-td~ -s/);
   assert.match(db2.scriptArgs('c', { app: 'a', stopOnError: false, dump: true }).join(' '), /db2 -x -t -f/);
   assert.match(db2.pollInput(), /MON_GET_LOCKS[\s\S]*CLIENT_APPLNAME = 'msafe-migration'[\s\S]*'Z', 'X', 'S', 'SIX'/);
-  assert.match(db2.runArgs({}).join(' '), /--privileged -e LICENSE=accept/);
-  assert.match(db2.pendingProbe.sql, /DROP COLUMN c2/);
+  assert.match(db2.runArgs({} as EngineRunOptions).join(' '), /--privileged -e LICENSE=accept/);
+  assert.match(db2.pendingProbe!.sql, /DROP COLUMN c2/);
   assert.equal(db2.describeError('SQL0204N  "DB2INST1.X" is an undefined name.  SQLSTATE=42704'), 'SQL0204N');
 });
 
@@ -262,7 +266,7 @@ test('SQL Server scripts are sent with GO batches, marks inside the server and a
   assert.ok(!/BEGIN TRANSACTION/.test(plain.input));
   const wrapped = ms.scriptInput('ALTER TABLE t ADD c int;', { wrap: true, marks: true }).input;
   assert.match(wrapped, /SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\n[\s\S]*COMMIT TRANSACTION;\nGO\n$/);
-  assert.ok(ms.base('c').includes('127.0.0.1'), 'a container with no network has no ::1');
+  assert.ok((ms as unknown as { base: (c: string) => string[] }).base('c').includes('127.0.0.1'), 'a container with no network has no ::1');
 });
 
 test('--edition is validated per engine before docker is touched: exit 2', (t) => {
@@ -357,12 +361,27 @@ test('docker is available when the run requires it', {
   assert.ok(available, 'MSAFE_REQUIRE_DOCKER=1 but docker is not available');
 });
 
-const containerOf = (out) => out.match(/in container (msafe-rehearse-[\w-]+)/)?.[1];
-const exists = (name) => spawnSync('docker', ['inspect', name], { stdio: 'ignore', windowsHide: true }).status === 0;
-const remove = (name) => spawnSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore', windowsHide: true });
+const containerOf = (out: string) => out.match(/in container (msafe-rehearse-[\w-]+)/)?.[1] as string;
+const exists = (name: string) => spawnSync('docker', ['inspect', name], { stdio: 'ignore', windowsHide: true }).status === 0;
+const remove = (name: string) => spawnSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore', windowsHide: true });
 
 // What each engine family needs: a seed, the statements the shared scenarios run, and what they must print.
-const SCENARIOS = {
+interface Scenario {
+  seed: string;
+  add: string;
+  lock: string;
+  lockRe: RegExp;
+  drop: string;
+  dump: string;
+  dumpError: RegExp;
+  up: string;
+  runner?: RegExp;
+  bad: string;
+  badRe?: RegExp;
+  after: string;
+  extra?: [string, string][];
+}
+const SCENARIOS: Record<string, Scenario> = {
   postgres: {
     seed: PG_SEED,
     add: 'ALTER TABLE orders ADD COLUMN due_on date;\n',
@@ -435,7 +454,7 @@ const SCENARIOS = {
     after: 'ALTER TABLE users ADD y int;\n',
   },
 };
-const familyOf = (engine) => ({ mariadb: 'mysql' })[engine.split(':')[0]] ?? engine.split(':')[0];
+const familyOf = (engine: string) => (({ mariadb: 'mysql' }) as Record<string, string>)[engine.split(':')[0]] ?? engine.split(':')[0];
 
 for (const engine of ENGINES) {
   const family = familyOf(engine);
@@ -480,7 +499,7 @@ for (const engine of ENGINES) {
     const dir = scratch(t);
     const dump = put(dir, 'dump.sql', sc.dump);
     const up = put(dir, '0001_nick.sql', sc.up);
-    const extra = (sc.extra ?? []).map(([n, body]) => put(dir, n, body));
+    const extra = (sc.extra ?? []).map(([n, body]: string[]) => put(dir, n, body));
     const r = cli(['--engine', engine, '--dump', dump, up, ...extra, '--down']);
     t.after(() => {
       const n = containerOf(r.out);
@@ -656,7 +675,7 @@ if (pgEngine) {
   for (const [signal, code] of [
     ['SIGINT', 130],
     ['SIGTERM', 143],
-  ]) {
+  ] as [NodeJS.Signals, number][]) {
     test(`${pgEngine}: a run that receives ${signal} exits ${code} and removes its container`, {
       skip: skip || (process.platform === 'win32' ? `skipped: a child process cannot be sent ${signal} on Windows` : false),
       timeout: 900000,
@@ -668,7 +687,9 @@ if (pgEngine) {
       child.stdout.setEncoding('utf8').on('data', (d) => {
         out += d;
       });
-      const exited = new Promise((resolve) => child.on('close', (c, s) => resolve({ code: c, signal: s })));
+      const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+        child.on('close', (c, s) => resolve({ code: c, signal: s })),
+      );
       const started = Date.now();
       while (!/seed: /.test(out) && Date.now() - started < 600000) await new Promise((r) => setTimeout(r, 500));
       const name = containerOf(out);

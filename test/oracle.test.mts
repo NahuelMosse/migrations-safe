@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseServerVersion } from '../skills/migrations-safe/scripts/lib/server-version.mjs';
-import { findings, ids } from './helpers.mjs';
+import type { LintOptions } from './helpers.mts';
+import { findings, ids } from './helpers.mts';
 
-const run = (sql, { edition = 'se2', version = '19', ...ctx } = {}) =>
+type Options = LintOptions & { version?: string };
+
+const run = (sql: string, { edition = 'se2', version = '19', ...ctx }: Options = {}) =>
   findings(sql, {
     dialect: 'oracle',
     runner: 'flyway',
     edition,
-    serverVersion: parseServerVersion('oracle', version),
+    serverVersion: parseServerVersion('oracle', version)!,
     ...ctx,
   });
-const rules = (sql, ctx) =>
+const rules = (sql: string, ctx?: Options) =>
   run(`ALTER SESSION SET DDL_LOCK_TIMEOUT = 30;\n${sql}`, ctx)
     .map((f) => f.rule)
     .sort();
@@ -30,7 +33,7 @@ test('oracle-add-column-default: a nullable column with a default rewrites rows 
 });
 
 test('oracle-ddl-lock-timeout: no queueing, so DDL on a busy table fails with ORA-00054 unless DDL_LOCK_TIMEOUT is set', () => {
-  const at = (sql) => run(sql).map((f) => f.rule);
+  const at = (sql: string) => run(sql).map((f) => f.rule);
   assert.deepEqual(at('ALTER TABLE t ADD (c NUMBER);'), ['oracle-ddl-lock-timeout']);
   assert.deepEqual(at('ALTER SESSION SET DDL_LOCK_TIMEOUT = 30;\nALTER TABLE t ADD (c NUMBER);'), []);
   assert.deepEqual(at('ALTER SESSION SET DDL_LOCK_TIMEOUT = 0;\nALTER TABLE t ADD (c NUMBER);'), ['oracle-ddl-lock-timeout']);

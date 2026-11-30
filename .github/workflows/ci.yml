@@ -76,7 +76,7 @@ jobs:
           docker pull mariadb:11.4.3
           docker pull alpine:3.20.3
       - name: Docker rehearsal tests
-        run: node --test test/rehearse-docker.test.mjs
+        run: node --experimental-strip-types --test test/rehearse-docker.test.mts
       - name: Rehearse the seeds on PostgreSQL and MySQL
         run: |
           S=skills/migrations-safe
@@ -111,7 +111,7 @@ jobs:
           docker pull mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04
           docker pull mcr.microsoft.com/mssql/server:2025-CU1-ubuntu-22.04
       - name: SQL Server rehearsal tests
-        run: node --test test/rehearse-docker.test.mjs
+        run: node --experimental-strip-types --test test/rehearse-docker.test.mts
       - name: Rehearse the seed on SQL Server 2022 Developer
         run: |
           S=skills/migrations-safe
@@ -138,7 +138,7 @@ jobs:
       - name: Pull the engine
         run: docker pull gvenzl/oracle-free:23.5-slim-faststart
       - name: Oracle rehearsal tests
-        run: node --test test/rehearse-docker.test.mjs
+        run: node --experimental-strip-types --test test/rehearse-docker.test.mts
       - name: No rehearsal container or network is left behind
         if: always()
         run: |
@@ -147,7 +147,7 @@ jobs:
 
   # A skipped job shows its name, so the name says why it is skipped on pull requests and push, and what covers it:
   # the Db2 image needs a privileged x86_64 daemon and many minutes to start; the Db2 lint rules run on every OS in
-  # the test job (test/db2.test.mjs, fixtures good/db2 and bad/db2).
+  # the test job (test/db2.test.mts, fixtures good/db2 and bad/db2).
   docker-db2:
     name: docker-db2 (skipped on pull requests and push - privileged x86_64 daemon, slow start; runs on schedule and workflow_dispatch; Db2 lint rules are covered by the test job on every OS)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -164,7 +164,7 @@ jobs:
       - name: Pull the engine
         run: docker pull icr.io/db2_community/db2:11.5.9.0
       - name: Db2 rehearsal tests
-        run: node --test test/rehearse-docker.test.mjs
+        run: node --experimental-strip-types --test test/rehearse-docker.test.mts
       - name: No rehearsal container or network is left behind
         if: always()
         run: |
@@ -204,7 +204,7 @@ jobs:
           git add --intent-to-add skills
           git diff --exit-code --stat -- skills || { echo "::error::skills/migrations-safe/scripts is not the output of npm run build: run it and commit the result"; exit 1; }
 
-  # Biome lints and checks the formatting of src/ (the TypeScript), test/ and the repository scripts.
+  # tsc type-checks src/ and test/; Biome lints and checks the formatting of src/ and test/ (the TypeScript) and the repository scripts.
   lint:
     if: github.event_name != 'schedule'
     timeout-minutes: 10
@@ -215,6 +215,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run lint
 
   # The fast suite with Node's built-in coverage, on the compiled scripts. The thresholds are the measured level, rounded
