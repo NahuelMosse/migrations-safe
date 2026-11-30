@@ -1,7 +1,6 @@
 // Command line of rehearse and rehearse-sqlite: arguments and exit code (0 clean, 1 problems, 2 could not run).
 import { RehearsalUsageError, rehearse } from './rehearse.mjs';
 import { DEFAULT_LOCK_BUDGET_MS, parseDuration, parseEngine, rehearseDocker } from './rehearse-docker.mjs';
-
 export const usage = (name) => `usage: ${name} [--engine <engine>] <database.sqlite | seed.sql> <migration.sql>... [--down [<down.sql>...]] [options]
 
   --engine <engine>   sqlite (default) | postgres:<tag> | mysql:<tag> | mariadb:<tag> | mssql:<tag> | oracle:<tag> |
@@ -28,59 +27,85 @@ export const usage = (name) => `usage: ${name} [--engine <engine>] <database.sql
 exit: 0 all ran and nothing was lost, 1 a migration failed, lost data or held a lock over the budget,
       2 could not run (bad arguments, docker missing or unreachable, image not pullable)
 sqlite needs Node 22.13+ (node:sqlite); server engines need only the docker CLI`;
-
 const parseArgs = (argv) => {
-  const opts = { engine: 'sqlite', source: null, dump: false, ups: [], downs: null, runner: null, foreignKeys: null, allowLoss: [], lockBudgetMs: null, keep: false, help: false };
-  let mode = 'up';
-  const value = (i, flag) => {
-    if (i + 1 >= argv.length) throw new RehearsalUsageError(`${flag} needs a value`);
-    return argv[i + 1];
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '-h' || a === '--help') opts.help = true;
-    else if (a === '--down') { mode = 'down'; opts.downs = []; }
-    else if (a === '--runner') opts.runner = value(i++, a);
-    else if (a === '--engine') opts.engine = value(i++, a);
-    else if (a === '--edition') opts.edition = value(i++, a).toLowerCase();
-    else if (a === '--dump') {
-      if (opts.source !== null) throw new RehearsalUsageError(`--dump ${value(i, a)} would replace the seed or migration already given (${opts.source}): put --dump before the migrations, and give no other seed`);
-      opts.source = value(i++, a);
-      opts.dump = true;
+    const opts = { engine: 'sqlite', source: null, dump: false, ups: [], downs: null, runner: null, foreignKeys: null, allowLoss: [], lockBudgetMs: null, keep: false, help: false };
+    let mode = 'up';
+    const value = (i, flag) => {
+        if (i + 1 >= argv.length)
+            throw new RehearsalUsageError(`${flag} needs a value`);
+        return argv[i + 1];
+    };
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '-h' || a === '--help')
+            opts.help = true;
+        else if (a === '--down') {
+            mode = 'down';
+            opts.downs = [];
+        }
+        else if (a === '--runner')
+            opts.runner = value(i++, a);
+        else if (a === '--engine')
+            opts.engine = value(i++, a);
+        else if (a === '--edition')
+            opts.edition = value(i++, a).toLowerCase();
+        else if (a === '--dump') {
+            if (opts.source !== null)
+                throw new RehearsalUsageError(`--dump ${value(i, a)} would replace the seed or migration already given (${opts.source}): put --dump before the migrations, and give no other seed`);
+            opts.source = value(i++, a);
+            opts.dump = true;
+        }
+        else if (a === '--keep')
+            opts.keep = true;
+        else if (a === '--disk')
+            opts.disk = true;
+        else if (a === '--lock-budget')
+            opts.lockBudgetMs = parseDuration(value(i++, a));
+        else if (a === '--foreign-keys') {
+            opts.foreignKeys = value(i++, a);
+            if (!['on', 'off'].includes(opts.foreignKeys))
+                throw new RehearsalUsageError('--foreign-keys takes on or off');
+        }
+        else if (a === '--allow-loss')
+            opts.allowLoss = value(i++, a).split(',').map((s) => s.trim()).filter(Boolean);
+        else if (a.startsWith('--'))
+            throw new RehearsalUsageError(`unknown option ${a}`);
+        else if (opts.source === null)
+            opts.source = a;
+        else if (mode === 'down')
+            opts.downs.push(a);
+        else
+            opts.ups.push(a);
     }
-    else if (a === '--keep') opts.keep = true;
-    else if (a === '--disk') opts.disk = true;
-    else if (a === '--lock-budget') opts.lockBudgetMs = parseDuration(value(i++, a));
-    else if (a === '--foreign-keys') {
-      opts.foreignKeys = value(i++, a);
-      if (!['on', 'off'].includes(opts.foreignKeys)) throw new RehearsalUsageError('--foreign-keys takes on or off');
-    } else if (a === '--allow-loss') opts.allowLoss = value(i++, a).split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a.startsWith('--')) throw new RehearsalUsageError(`unknown option ${a}`);
-    else if (opts.source === null) opts.source = a;
-    else if (mode === 'down') opts.downs.push(a);
-    else opts.ups.push(a);
-  }
-  if (opts.downs && !opts.downs.length) opts.downs = 'sections';
-  return opts;
+    if (opts.downs && !opts.downs.length)
+        opts.downs = 'sections';
+    return opts;
 };
-
 export const runRehearseCli = async (argv, { out = (s) => console.log(s), err = (s) => console.error(s), name = 'rehearse.mjs' } = {}) => {
-  try {
-    const opts = parseArgs(argv);
-    if (opts.help) { out(usage(name)); return 0; }
-    if (opts.engine === 'sqlite') {
-      for (const [flag, used] of [['--edition', opts.edition !== undefined], ['--dump', opts.dump], ['--keep', opts.keep], ['--lock-budget', opts.lockBudgetMs !== null], ['--disk', opts.disk === true]])
-        if (used) throw new RehearsalUsageError(`${flag} needs a server engine: --engine postgres:<tag>, mysql:<tag>, mariadb:<tag>, mssql:<tag>, oracle:<tag> or db2:<tag>`);
-      return await rehearse(opts, out);
+    try {
+        const opts = parseArgs(argv);
+        if (opts.help) {
+            out(usage(name));
+            return 0;
+        }
+        if (opts.engine === 'sqlite') {
+            for (const [flag, used] of [['--edition', opts.edition !== undefined], ['--dump', opts.dump], ['--keep', opts.keep], ['--lock-budget', opts.lockBudgetMs !== null], ['--disk', opts.disk === true]])
+                if (used)
+                    throw new RehearsalUsageError(`${flag} needs a server engine: --engine postgres:<tag>, mysql:<tag>, mariadb:<tag>, mssql:<tag>, oracle:<tag> or db2:<tag>`);
+            return await rehearse(opts, out);
+        }
+        const { kind } = parseEngine(opts.engine);
+        const editions = { mssql: ['standard', 'enterprise'], oracle: ['se2', 'ee'] }[kind];
+        if (opts.edition && !editions)
+            throw new RehearsalUsageError(`--edition applies to mssql (standard, enterprise) and oracle (se2, ee), not to ${kind}`);
+        if (opts.edition && !editions.includes(opts.edition))
+            throw new RehearsalUsageError(`--edition for ${kind} takes ${editions.join(' or ')} (got "${opts.edition.slice(0, 20)}")`);
+        if (opts.foreignKeys)
+            throw new RehearsalUsageError('--foreign-keys is a SQLite option');
+        return await rehearseDocker({ ...opts, lockBudgetMs: opts.lockBudgetMs ?? DEFAULT_LOCK_BUDGET_MS }, out);
     }
-    const { kind } = parseEngine(opts.engine);
-    const editions = { mssql: ['standard', 'enterprise'], oracle: ['se2', 'ee'] }[kind];
-    if (opts.edition && !editions) throw new RehearsalUsageError(`--edition applies to mssql (standard, enterprise) and oracle (se2, ee), not to ${kind}`);
-    if (opts.edition && !editions.includes(opts.edition)) throw new RehearsalUsageError(`--edition for ${kind} takes ${editions.join(' or ')} (got "${opts.edition.slice(0, 20)}")`);
-    if (opts.foreignKeys) throw new RehearsalUsageError('--foreign-keys is a SQLite option');
-    return await rehearseDocker({ ...opts, lockBudgetMs: opts.lockBudgetMs ?? DEFAULT_LOCK_BUDGET_MS }, out);
-  } catch (e) {
-    err(`could not run: ${e instanceof RehearsalUsageError ? e.message : (e.stack ?? e.message)}`);
-    return 2;
-  }
+    catch (e) {
+        err(`could not run: ${e instanceof RehearsalUsageError ? e.message : (e.stack ?? e.message)}`);
+        return 2;
+    }
 };

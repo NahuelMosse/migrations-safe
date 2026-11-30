@@ -2,7 +2,22 @@
   "name": "migrations-safe",
   "version": "1.2.1",
   "description": "Linter, git history checks and SQLite, PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and Db2 rehearsal for database migrations; also a Claude Code plugin.",
-  "keywords": ["migrations", "database", "sql", "lint", "postgresql", "mysql", "mariadb", "sqlite", "sql-server", "oracle", "db2", "flyway", "prisma", "cli"],
+  "keywords": [
+    "migrations",
+    "database",
+    "sql",
+    "lint",
+    "postgresql",
+    "mysql",
+    "mariadb",
+    "sqlite",
+    "sql-server",
+    "oracle",
+    "db2",
+    "flyway",
+    "prisma",
+    "cli"
+  ],
   "license": "MIT",
   "author": "Nahuel Mosse",
   "repository": {
@@ -23,14 +38,22 @@
     "LICENSE",
     "CHANGELOG.md"
   ],
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
     "test": "node --env-file=test/fast.env --test --test-force-exit \"test/*.test.mjs\"",
     "test:docker": "node --test --test-force-exit test/rehearse-docker.test.mjs",
     "fixtures": "node skills/migrations-safe/scripts/migration-lint.mjs test/fixtures/good --strict"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
   }
 }
