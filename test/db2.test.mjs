@@ -3,18 +3,36 @@ import { test } from 'node:test';
 import { findings } from './helpers.mjs';
 
 const run = (sql, ctx = {}) => findings(sql, { dialect: 'db2', runner: 'flyway', ...ctx });
-const rules = (sql, ctx) => run(`SET CURRENT LOCK TIMEOUT 5;\n${sql}`, ctx).map((f) => f.rule).sort();
+const rules = (sql, ctx) =>
+  run(`SET CURRENT LOCK TIMEOUT 5;\n${sql}`, ctx)
+    .map((f) => f.rule)
+    .sort();
 const REORG = "CALL SYSPROC.ADMIN_CMD('REORG TABLE t');";
 
 test('db2-reorg-pending: DROP COLUMN, SET/DROP NOT NULL and SET DATA TYPE need the REORG in the same migration', () => {
-  assert.deepEqual(rules('ALTER TABLE t DROP COLUMN c;').filter((r) => r !== 'drop-column'), ['db2-reorg-pending']);
-  assert.deepEqual(rules(`ALTER TABLE t DROP COLUMN c;\n${REORG}`).filter((r) => r !== 'drop-column'), ['db2-reorg-offline']);
+  assert.deepEqual(
+    rules('ALTER TABLE t DROP COLUMN c;').filter((r) => r !== 'drop-column'),
+    ['db2-reorg-pending'],
+  );
+  assert.deepEqual(
+    rules(`ALTER TABLE t DROP COLUMN c;\n${REORG}`).filter((r) => r !== 'drop-column'),
+    ['db2-reorg-offline'],
+  );
   assert.deepEqual(rules('ALTER TABLE t ALTER COLUMN c SET NOT NULL;'), ['db2-reorg-pending']);
   assert.deepEqual(rules('ALTER TABLE t ALTER COLUMN c DROP NOT NULL;'), ['db2-reorg-pending']);
-  assert.deepEqual(rules('ALTER TABLE t ALTER COLUMN c SET DATA TYPE BIGINT;').filter((r) => r !== 'change-column-type'), ['db2-reorg-pending']);
-  assert.deepEqual(rules('ALTER TABLE t ALTER COLUMN c SET DATA TYPE VARCHAR(300);').filter((r) => r !== 'change-column-type'), []);
+  assert.deepEqual(
+    rules('ALTER TABLE t ALTER COLUMN c SET DATA TYPE BIGINT;').filter((r) => r !== 'change-column-type'),
+    ['db2-reorg-pending'],
+  );
+  assert.deepEqual(
+    rules('ALTER TABLE t ALTER COLUMN c SET DATA TYPE VARCHAR(300);').filter((r) => r !== 'change-column-type'),
+    [],
+  );
   assert.deepEqual(rules('ALTER TABLE t ADD COLUMN c INTEGER;'), []);
-  assert.deepEqual(rules("ALTER TABLE a ALTER COLUMN c SET NOT NULL;\nCALL SYSPROC.ADMIN_CMD('REORG TABLE b');").sort(), ['db2-reorg-offline', 'db2-reorg-pending']);
+  assert.deepEqual(rules("ALTER TABLE a ALTER COLUMN c SET NOT NULL;\nCALL SYSPROC.ADMIN_CMD('REORG TABLE b');").sort(), [
+    'db2-reorg-offline',
+    'db2-reorg-pending',
+  ]);
   assert.deepEqual(rules('CREATE TABLE t (c INT);\nALTER TABLE t ALTER COLUMN c SET NOT NULL;'), []);
 });
 
@@ -53,7 +71,20 @@ test('db2-lock-timeout: DDL on an existing table needs SET CURRENT LOCK TIMEOUT 
 });
 
 test('Db2 files are recognised by their own statements, not by GENERATED ... IDENTITY', () => {
-  assert.deepEqual(findings('SET CURRENT LOCK TIMEOUT 5;\nALTER TABLE t ADD COLUMN c INTEGER;\n').map((f) => f.rule).filter((r) => r !== 'not-atomic'), []);
-  assert.deepEqual(findings('ALTER TABLE t ADD COLUMN c INTEGER;\nCALL SYSPROC.ADMIN_CMD(\'RUNSTATS ON TABLE t\');\n').map((f) => f.rule).includes('db2-lock-timeout'), true);
-  assert.deepEqual(findings('ALTER TABLE t ADD COLUMN id BIGINT GENERATED ALWAYS AS IDENTITY;\n').filter((f) => f.rule.startsWith('db2-')), []);
+  assert.deepEqual(
+    findings('SET CURRENT LOCK TIMEOUT 5;\nALTER TABLE t ADD COLUMN c INTEGER;\n')
+      .map((f) => f.rule)
+      .filter((r) => r !== 'not-atomic'),
+    [],
+  );
+  assert.deepEqual(
+    findings("ALTER TABLE t ADD COLUMN c INTEGER;\nCALL SYSPROC.ADMIN_CMD('RUNSTATS ON TABLE t');\n")
+      .map((f) => f.rule)
+      .includes('db2-lock-timeout'),
+    true,
+  );
+  assert.deepEqual(
+    findings('ALTER TABLE t ADD COLUMN id BIGINT GENERATED ALWAYS AS IDENTITY;\n').filter((f) => f.rule.startsWith('db2-')),
+    [],
+  );
 });

@@ -12,7 +12,11 @@ const history = (repo, ...extra) => historyWith(repo, undefined, ...extra);
 const historyWith = (repo, input, ...extra) => {
   const r = lintCli(['--history', '--repo', repo, '--format', 'json', ...extra], { cwd: repo, input });
   let json = null;
-  try { json = JSON.parse(r.out); } catch { /* not JSON: a failure in text form */ }
+  try {
+    json = JSON.parse(r.out);
+  } catch {
+    /* not JSON: a failure in text form */
+  }
   return { code: r.code, json, rules: (json?.findings ?? []).map((f) => `${f.rule}:${f.file}`).sort(), out: r.out, err: r.err };
 };
 const branch = (repo, name = 'feature') => git(repo, 'checkout', '-q', '-b', name);
@@ -27,11 +31,14 @@ test('an edited, renamed or deleted applied migration is an error; a new one is 
   commitAll(repo);
   const r = history(repo, '--runner', 'flyway');
   assert.equal(r.code, 1);
-  assert.deepEqual(r.rules.filter((x) => x.startsWith('applied')), [
-    'applied-migration-changed:db/migrations/0001_a.sql',
-    'applied-migration-changed:db/migrations/0002_b.sql',
-    'applied-migration-changed:db/migrations/0003_c.sql',
-  ]);
+  assert.deepEqual(
+    r.rules.filter((x) => x.startsWith('applied')),
+    [
+      'applied-migration-changed:db/migrations/0001_a.sql',
+      'applied-migration-changed:db/migrations/0002_b.sql',
+      'applied-migration-changed:db/migrations/0003_c.sql',
+    ],
+  );
   assert.ok(!r.rules.some((x) => x.includes('0004_d')));
 });
 
@@ -76,13 +83,21 @@ test('lenient runners (dbmate) warn about order instead of failing; graph runner
 });
 
 test('Flyway: V1 and V1_0 are the same version; R__ repeatable files may change', (t) => {
-  const repo = makeRepo(t, { 'flyway.conf': '', 'sql/V1__init.sql': SQL, 'sql/V2__more.sql': SQL, 'sql/R__views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 1;\n' });
+  const repo = makeRepo(t, {
+    'flyway.conf': '',
+    'sql/V1__init.sql': SQL,
+    'sql/V2__more.sql': SQL,
+    'sql/R__views.sql': 'CREATE OR REPLACE VIEW v AS SELECT 1;\n',
+  });
   branch(repo);
   put(repo, 'sql/V1_0__again.sql', SQL);
   put(repo, 'sql/R__views.sql', 'CREATE OR REPLACE VIEW v AS SELECT 2;\n');
   commitAll(repo);
   const r = history(repo);
-  assert.ok(r.rules.some((x) => x.startsWith('duplicate-sequence:')), r.rules.join());
+  assert.ok(
+    r.rules.some((x) => x.startsWith('duplicate-sequence:')),
+    r.rules.join(),
+  );
   assert.ok(!r.rules.some((x) => x.includes('R__views') && x.startsWith('applied')));
   put(repo, 'sql/V2__more.sql', `${SQL}-- edited\n`);
   commitAll(repo);
@@ -92,7 +107,9 @@ test('Flyway: V1 and V1_0 are the same version; R__ repeatable files may change'
 test('Drizzle: the default drizzle/ folder is watched, _journal.json and snapshots may change', (t) => {
   const repo = makeRepo(t, {
     'drizzle.config.ts': "export default { dialect: 'postgresql', out: './drizzle' };\n",
-    'drizzle/0000_init.sql': SQL, 'drizzle/meta/_journal.json': '{"entries":[]}\n', 'drizzle/meta/0000_snapshot.json': '{}\n',
+    'drizzle/0000_init.sql': SQL,
+    'drizzle/meta/_journal.json': '{"entries":[]}\n',
+    'drizzle/meta/0000_snapshot.json': '{}\n',
   });
   branch(repo);
   put(repo, 'drizzle/0001_next.sql', SQL);
@@ -104,22 +121,32 @@ test('Drizzle: the default drizzle/ folder is watched, _journal.json and snapsho
   assert.deepEqual(ok.rules, []);
   put(repo, 'drizzle/0000_init.sql', `${SQL}-- edited\n`);
   commitAll(repo);
-  assert.deepEqual(history(repo).rules.filter((x) => x.startsWith('applied')), ['applied-migration-changed:drizzle/0000_init.sql']);
+  assert.deepEqual(
+    history(repo).rules.filter((x) => x.startsWith('applied')),
+    ['applied-migration-changed:drizzle/0000_init.sql'],
+  );
 });
 
 test('Liquibase: the master changelog is a manifest, an included changelog is immutable', (t) => {
   const repo = makeRepo(t, {
     'liquibase.properties': 'changeLogFile=db/changelog/db.changelog-master.xml\n',
-    'db/changelog/db.changelog-master.xml': '<databaseChangeLog/>\n', 'db/changelog/001-init.xml': '<databaseChangeLog/>\n',
+    'db/changelog/db.changelog-master.xml': '<databaseChangeLog/>\n',
+    'db/changelog/001-init.xml': '<databaseChangeLog/>\n',
   });
   branch(repo);
   put(repo, 'db/changelog/db.changelog-master.xml', '<databaseChangeLog><include file="002.xml"/></databaseChangeLog>\n');
   put(repo, 'db/changelog/002-more.xml', '<databaseChangeLog/>\n');
   commitAll(repo);
-  assert.deepEqual(historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')), []);
+  assert.deepEqual(
+    historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')),
+    [],
+  );
   put(repo, 'db/changelog/001-init.xml', '<databaseChangeLog><!-- edited --></databaseChangeLog>\n');
   commitAll(repo);
-  assert.deepEqual(historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')), ['applied-migration-changed:db/changelog/001-init.xml']);
+  assert.deepEqual(
+    historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')),
+    ['applied-migration-changed:db/changelog/001-init.xml'],
+  );
 });
 
 test('Django squashmigrations and Alembic date-named revisions are not order errors', (t) => {
@@ -129,11 +156,14 @@ test('Django squashmigrations and Alembic date-named revisions are not order err
   commitAll(repo);
   const r = historyWith(repo, 'SELECT 1;\n', '-');
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.rules.filter((x) => /out-of-order|duplicate/.test(x)), []);
+  assert.deepEqual(
+    r.rules.filter((x) => /out-of-order|duplicate/.test(x)),
+    [],
+  );
   assert.ok(r.rules.includes('unlinted-migration:app/migrations/0001_squashed_0002_b.py'), 'non-SQL migrations are reported, not skipped silently');
 });
 
-test('a branch that is not rebased on main does not look like it deleted main\'s later migrations', (t) => {
+test("a branch that is not rebased on main does not look like it deleted main's later migrations", (t) => {
   const repo = makeRepo(t, { 'db/migrations/0001_a.sql': SQL });
   branch(repo);
   put(repo, 'db/migrations/0003_mine.sql', SQL);
@@ -212,7 +242,10 @@ test('tables created by an earlier new migration of the branch are not "existing
   put(repo, 'db/migrations/0003_idx.sql', 'CREATE INDEX orders_id_idx ON orders (id);\n');
   commitAll(repo);
   const r = history(repo, '--runner', 'flyway');
-  assert.deepEqual(r.json.findings.map((f) => f.rule), []);
+  assert.deepEqual(
+    r.json.findings.map((f) => f.rule),
+    [],
+  );
   rmSync(join(repo, 'db/migrations/0002_orders.sql'));
   put(repo, 'db/migrations/0002_orders.sql', 'SELECT 1;\n');
   assert.ok(history(repo, '--runner', 'flyway').json.findings.some((f) => f.rule === 'index-without-concurrently'));
@@ -264,10 +297,16 @@ test('Liquibase without liquibase.properties: a master changelog that includes o
   put(repo, 'db/changelog/root.xml', '<databaseChangeLog><include file="001.xml"/><include file="002.xml"/></databaseChangeLog>\n');
   put(repo, 'db/changelog/002.xml', '<databaseChangeLog><changeSet id="2" author="a"/></databaseChangeLog>\n');
   commitAll(repo);
-  assert.deepEqual(historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')), []);
+  assert.deepEqual(
+    historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')),
+    [],
+  );
   put(repo, 'db/changelog/001.xml', '<databaseChangeLog><changeSet id="1" author="b"/></databaseChangeLog>\n');
   commitAll(repo);
-  assert.deepEqual(historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')), ['applied-migration-changed:db/changelog/001.xml']);
+  assert.deepEqual(
+    historyWith(repo, 'SELECT 1;\n', '-').rules.filter((x) => x.startsWith('applied')),
+    ['applied-migration-changed:db/changelog/001.xml'],
+  );
 });
 
 test('dbmate recognised from its markers is lenient: an older new migration is a warning', (t) => {

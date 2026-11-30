@@ -19,20 +19,23 @@ Exit codes: 0 nothing at the failure level, 1 findings, 2 could not run (never a
 
 const main = async (argv: string[]): Promise<number> => {
   const [command, ...rest] = argv;
-  if (command === '--help' || command === '-h' || command === 'help') { console.log(USAGE); return 0; }
+  if (command === '--help' || command === '-h' || command === 'help') {
+    console.log(USAGE);
+    return 0;
+  }
   if (command !== 'lint' && command !== 'rehearse') {
     console.error(command ? `unknown command: ${command}\n\n${USAGE}` : USAGE);
     return 2;
   }
   let args: string[];
-  try { args = expandArgsFromEnv(rest); } catch (e) {
+  try {
+    args = expandArgsFromEnv(rest);
+  } catch (e) {
     if (!(e instanceof UsageError)) throw e;
     console.error(e.message);
     return 2;
   }
-  return command === 'lint'
-    ? runLintCli(args, { name: 'migrations-safe lint' })
-    : runRehearseCli(args, { name: 'migrations-safe rehearse' });
+  return command === 'lint' ? runLintCli(args, { name: 'migrations-safe lint' }) : runRehearseCli(args, { name: 'migrations-safe rehearse' });
 };
 
 process.exitCode = await main(process.argv.slice(2));

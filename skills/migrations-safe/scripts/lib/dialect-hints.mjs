@@ -4,21 +4,46 @@
 // connects to anything.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-const read = (p) => { try {
-    return readFileSync(p, 'utf8');
-}
-catch {
-    return '';
-} };
-const listDir = (dir) => { try {
-    return readdirSync(dir);
-}
-catch {
-    return [];
-} };
-const JDBC = { sqlserver: 'mssql', oracle: 'oracle', db2: 'db2', postgresql: 'postgres', mysql: 'mysql', mariadb: 'mysql', sqlite: 'sqlite' };
-const DBMS = { mssql: 'mssql', sqlserver: 'mssql', oracle: 'oracle', db2: 'db2', postgresql: 'postgres', postgres: 'postgres', mysql: 'mysql', mariadb: 'mysql', sqlite: 'sqlite' };
-const uncommented = (text) => text.split(/\r?\n/).filter((l) => !/^\s*[#;]/.test(l)).join('\n');
+const read = (p) => {
+    try {
+        return readFileSync(p, 'utf8');
+    }
+    catch {
+        return '';
+    }
+};
+const listDir = (dir) => {
+    try {
+        return readdirSync(dir);
+    }
+    catch {
+        return [];
+    }
+};
+const JDBC = {
+    sqlserver: 'mssql',
+    oracle: 'oracle',
+    db2: 'db2',
+    postgresql: 'postgres',
+    mysql: 'mysql',
+    mariadb: 'mysql',
+    sqlite: 'sqlite',
+};
+const DBMS = {
+    mssql: 'mssql',
+    sqlserver: 'mssql',
+    oracle: 'oracle',
+    db2: 'db2',
+    postgresql: 'postgres',
+    postgres: 'postgres',
+    mysql: 'mysql',
+    mariadb: 'mysql',
+    sqlite: 'sqlite',
+};
+const uncommented = (text) => text
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*[#;]/.test(l))
+    .join('\n');
 // Most specific source first. Tier 1 is what the migration tool itself is configured with (and the data access
 // layer that runs the migrations): it is trusted over what the SQL looks like. Tier 2 is what the application
 // references, tier 3 what a compose file happens to start; those yield to engine-specific syntax.
@@ -27,8 +52,11 @@ const TIER_APP = 2;
 const TIER_COMPOSE = 3;
 const jdbcDialects = (text) => [...uncommented(text).matchAll(/jdbc:(\w+):/gi)].map((m) => JDBC[m[1].toLowerCase()]).filter(Boolean);
 const DRIVER_CLASS = [
-    ['oracle', /oracle\.jdbc\./i], ['mssql', /com\.microsoft\.sqlserver\./i], ['db2', /com\.ibm\.db2\./i],
-    ['postgres', /org\.postgresql\./i], ['mysql', /com\.mysql\.|org\.mariadb\./i],
+    ['oracle', /oracle\.jdbc\./i],
+    ['mssql', /com\.microsoft\.sqlserver\./i],
+    ['db2', /com\.ibm\.db2\./i],
+    ['postgres', /org\.postgresql\./i],
+    ['mysql', /com\.mysql\.|org\.mariadb\./i],
 ];
 const COMPOSE = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml', 'docker-compose.override.yml', 'docker-compose.override.yaml'];
 const IMAGES = [
@@ -59,18 +87,27 @@ const DOTNET_DRIVER = [
 // JVM build files: Flyway's own database modules say which engine it migrates (tier 1); a JDBC driver only says
 // the application talks to it (tier 2).
 const JVM_FLYWAY = [
-    ['mssql', 'flyway-sqlserver'], ['oracle', 'flyway-database-oracle|flyway-oracle'], ['db2', 'flyway-database-db2|flyway-db2'],
-    ['mysql', 'flyway-mysql'], ['postgres', 'flyway-database-postgresql|flyway-postgresql'],
+    ['mssql', 'flyway-sqlserver'],
+    ['oracle', 'flyway-database-oracle|flyway-oracle'],
+    ['db2', 'flyway-database-db2|flyway-db2'],
+    ['mysql', 'flyway-mysql'],
+    ['postgres', 'flyway-database-postgresql|flyway-postgresql'],
 ];
 const JVM_DRIVER = [
-    ['oracle', 'ojdbc\\d*|ojdbc[\\w.-]*'], ['mssql', 'mssql-jdbc'], ['db2', 'db2jcc\\d*|jcc'],
-    ['postgres', 'postgresql'], ['mysql', 'mysql-connector-j|mysql-connector-java|mariadb-java-client'],
+    ['oracle', 'ojdbc\\d*|ojdbc[\\w.-]*'],
+    ['mssql', 'mssql-jdbc'],
+    ['db2', 'db2jcc\\d*|jcc'],
+    ['postgres', 'postgresql'],
+    ['mysql', 'mysql-connector-j|mysql-connector-java|mariadb-java-client'],
 ];
 const artifact = (names) => new RegExp(String.raw `(?<![\w.-])(?:${names})(?![\w-])`, 'i');
 // Test-only dependencies (Testcontainers, test scope) say nothing about the engine of the migrations.
-const withoutTestDependencies = (file, text) => (file === 'pom.xml'
+const withoutTestDependencies = (file, text) => file === 'pom.xml'
     ? text.replace(/<dependency>(?:(?!<\/dependency>)[\s\S])*<\/dependency>/gi, (d) => (/<scope>\s*test\s*<\/scope>|testcontainers/i.test(d) ? '' : d))
-    : text.split(/\r?\n/).filter((l) => !/^\s*test\w*\s*[(\s'"]|testcontainers/i.test(l)).join('\n'));
+    : text
+        .split(/\r?\n/)
+        .filter((l) => !/^\s*test\w*\s*[(\s'"]|testcontainers/i.test(l))
+        .join('\n');
 // A .NET connection string says which engine through the keys it uses.
 // Strings that are not a connection string at all (a RabbitMQ URL, a message) are ignored, and PostgreSQL is only
 // read from a string that names a database or its port: `host=rabbit;port=5672;username=guest` is not evidence.
@@ -100,8 +137,10 @@ const connectionStrings = (json) => {
 const SPRING_DIRS = ['', join('src', 'main', 'resources'), join('src', 'main', 'resources', 'config'), 'config'];
 const hintsIn = (dir) => {
     const hints = [];
-    const add = (dialect, tier, from) => { if (dialect)
-        hints.push({ dialect, tier, from }); };
+    const add = (dialect, tier, from) => {
+        if (dialect)
+            hints.push({ dialect, tier, from });
+    };
     const names = listDir(dir);
     for (const f of ['flyway.conf', 'flyway.toml', join('conf', 'flyway.conf'), 'liquibase.properties'])
         for (const d of jdbcDialects(read(join(dir, f))))
@@ -173,5 +212,13 @@ export const hintedDialect = (dir) => {
     if (engines.length > 1)
         return { dialect: null, evidence: null, ambiguous: uniq(hints), strong: topTier === TIER_TOOL, tier: topTier, hints: all, dir };
     const others = hints.filter((h) => h.dialect !== engines[0]);
-    return { dialect: engines[0], evidence: `${top[0].from} in ${dir}`, conflict: others.length ? uniq(others) : null, strong: topTier === TIER_TOOL, tier: topTier, hints: all, dir };
+    return {
+        dialect: engines[0],
+        evidence: `${top[0].from} in ${dir}`,
+        conflict: others.length ? uniq(others) : null,
+        strong: topTier === TIER_TOOL,
+        tier: topTier,
+        hints: all,
+        dir,
+    };
 };

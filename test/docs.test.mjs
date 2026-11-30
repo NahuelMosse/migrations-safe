@@ -20,7 +20,10 @@ const tableRows = (text, header) => {
   const rows = new Map();
   for (const line of lines) {
     if (!line.startsWith('|')) break;
-    const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+    const cells = line
+      .split(/(?<!\\)\|/)
+      .slice(1, -1)
+      .map((c) => c.trim());
     rows.set(cells[1].replaceAll('`', ''), cells.slice(2));
   }
   return rows;
@@ -52,7 +55,8 @@ test('SKILL.md: frontmatter, size, variables and links', () => {
   assert.match(front, /^name: migrations-safe$/m);
   // the commands in the body use the quoted form; the allowlist must match both spellings
   assert.match(front, /^allowed-tools:\n {2}- Bash\(node \$\{CLAUDE_SKILL_DIR\}\/scripts\/\*\)\n {2}- Bash\(node "\$\{CLAUDE_SKILL_DIR\}\/scripts\/\*"\)$/m);
-  for (const [, cmd] of text.matchAll(/(?:^|\| )(node "\$\{CLAUDE_SKILL_DIR\}\/scripts\/[^"]+")/gm)) assert.ok(cmd.startsWith('node "${CLAUDE_SKILL_DIR}/scripts/'));
+  for (const [, cmd] of text.matchAll(/(?:^|\| )(node "\$\{CLAUDE_SKILL_DIR\}\/scripts\/[^"]+")/gm))
+    assert.ok(cmd.startsWith('node "${CLAUDE_SKILL_DIR}/scripts/'));
   assert.ok(!text.includes('$env:CLAUDE_SKILL_DIR'));
   assert.ok(!/node \$\{CLAUDE_SKILL_DIR\}/.test(text.slice(text.indexOf('\n---\n', 4))), 'commands in the body are quoted');
   assert.ok(text.split('\n').length < 500);
@@ -100,7 +104,7 @@ test('every eval case has a prompt and a grader', () => {
     const graders = readdirSync(join(dir, c.name, 'graders')).filter((f) => f.endsWith('.md'));
     assert.ok(graders.length >= 1, c.name);
     assert.match(read(join(dir, c.name, 'prompt.md')), /^allowed_tools: \[[^\]]*\bSkill\b[^\]]*\]$/m, `${c.name} must allow the Skill tool`);
-    const caseFile =join(dir, c.name, 'case.yaml');
+    const caseFile = join(dir, c.name, 'case.yaml');
     if (existsSync(caseFile)) {
       const yaml = read(caseFile);
       assert.match(yaml, /^schema_version: "1\.1"$/m);
@@ -113,50 +117,134 @@ test('every eval case has a prompt and a grader', () => {
 
 const rulesOf = (dir, extra = []) => {
   const r = lintCli([join(FIXTURES, dir), '--format', 'json', ...extra]);
-  return { code: r.code, found: JSON.parse(r.out).findings.map((f) => `${f.level}:${f.rule}`).sort() };
+  return {
+    code: r.code,
+    found: JSON.parse(r.out)
+      .findings.map((f) => `${f.level}:${f.rule}`)
+      .sort(),
+  };
 };
 
 test('fixtures: good ones are clean even with --fail-on warning, bad ones fail with exactly the advertised rules', () => {
-  for (const dir of ['good/postgres', 'good/sqlite', 'good/mysql', 'good/mssql', 'good/oracle', 'good/db2']) assert.deepEqual(rulesOf(dir, ['--strict']), { code: 0, found: [] }, dir);
+  for (const dir of ['good/postgres', 'good/sqlite', 'good/mysql', 'good/mssql', 'good/oracle', 'good/db2'])
+    assert.deepEqual(rulesOf(dir, ['--strict']), { code: 0, found: [] }, dir);
   assert.deepEqual(rulesOf('bad/postgres').found, [
-    'error:change-column-type', 'error:concurrently-in-transaction', 'error:constraint-without-not-valid', 'error:drop-column',
-    'error:drop-table', 'error:index-without-concurrently', 'error:not-null-without-default', 'error:rename-column',
-    'error:rename-table', 'error:set-not-null', 'error:update-all', 'error:volatile-default',
-    'warning:missing-down', 'warning:missing-down', 'warning:missing-lock-timeout', 'warning:not-atomic',
+    'error:change-column-type',
+    'error:concurrently-in-transaction',
+    'error:constraint-without-not-valid',
+    'error:drop-column',
+    'error:drop-table',
+    'error:index-without-concurrently',
+    'error:not-null-without-default',
+    'error:rename-column',
+    'error:rename-table',
+    'error:set-not-null',
+    'error:update-all',
+    'error:volatile-default',
+    'warning:missing-down',
+    'warning:missing-down',
+    'warning:missing-lock-timeout',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/sqlite').found, [
-    'error:delete-all', 'error:drop-column', 'error:not-null-without-default', 'warning:missing-down', 'warning:missing-down', 'warning:not-atomic',
+    'error:delete-all',
+    'error:drop-column',
+    'error:not-null-without-default',
+    'warning:missing-down',
+    'warning:missing-down',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/postgres-locks').found, [
-    'error:constraint-builds-index', 'error:drop-index-without-concurrently', 'error:drop-materialized-view', 'error:drop-schema-cascade',
-    'error:primary-key-using-index', 'error:rewriting-column', 'error:truncate', 'warning:missing-down', 'warning:not-atomic',
+    'error:constraint-builds-index',
+    'error:drop-index-without-concurrently',
+    'error:drop-materialized-view',
+    'error:drop-schema-cascade',
+    'error:primary-key-using-index',
+    'error:rewriting-column',
+    'error:truncate',
+    'warning:missing-down',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/mysql').found, [
-    'error:change-column-type', 'error:change-column-type', 'error:mysql-add-foreign-key', 'error:mysql-algorithm-unsupported',
-    'error:mysql-charset-conversion', 'error:mysql-drop-primary-key', 'error:mysql-enum-change', 'error:mysql-fulltext-spatial-index',
-    'error:rename-column', 'error:rename-table', 'warning:missing-down', 'warning:mysql-change-column-rename', 'warning:mysql-fk-implicit-index',
-    'warning:mysql-lock-wait-timeout', 'warning:mysql-lock-wait-timeout', 'warning:mysql-no-algorithm', 'warning:mysql-table-rebuild',
+    'error:change-column-type',
+    'error:change-column-type',
+    'error:mysql-add-foreign-key',
+    'error:mysql-algorithm-unsupported',
+    'error:mysql-charset-conversion',
+    'error:mysql-drop-primary-key',
+    'error:mysql-enum-change',
+    'error:mysql-fulltext-spatial-index',
+    'error:rename-column',
+    'error:rename-table',
+    'warning:missing-down',
+    'warning:mysql-change-column-rename',
+    'warning:mysql-fk-implicit-index',
+    'warning:mysql-lock-wait-timeout',
+    'warning:mysql-lock-wait-timeout',
+    'warning:mysql-no-algorithm',
+    'warning:mysql-table-rebuild',
   ]);
   assert.deepEqual(rulesOf('bad/sqlite-rebuild').found, ['error:prisma-data-loss-warning', 'warning:missing-down', 'warning:not-atomic']);
   assert.deepEqual(rulesOf('bad/mssql').found, [
-    'error:drop-column', 'error:mssql-add-not-null-default', 'error:mssql-alter-column', 'error:mssql-constraint-with-check', 'error:mssql-index-offline',
-    'error:mssql-online-unsupported-edition', 'error:rename-column', 'warning:missing-down', 'warning:mssql-constraint-nocheck',
-    'warning:mssql-lock-timeout', 'warning:not-atomic',
+    'error:drop-column',
+    'error:mssql-add-not-null-default',
+    'error:mssql-alter-column',
+    'error:mssql-constraint-with-check',
+    'error:mssql-index-offline',
+    'error:mssql-online-unsupported-edition',
+    'error:rename-column',
+    'warning:missing-down',
+    'warning:mssql-constraint-nocheck',
+    'warning:mssql-lock-timeout',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/mssql-efcore').found, [
-    'error:drop-column', 'error:mssql-add-not-null-default', 'warning:missing-down', 'warning:mssql-lock-timeout', 'warning:not-atomic',
+    'error:drop-column',
+    'error:mssql-add-not-null-default',
+    'warning:missing-down',
+    'warning:mssql-lock-timeout',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/mssql-dacpac').found, ['error:rebuild-drops-column']);
   assert.deepEqual(rulesOf('bad/mssql-goose').found, ['warning:unsupported-separator']);
   assert.deepEqual(rulesOf('bad/oracle').found, [
-    'error:drop-column', 'error:oracle-add-column-default', 'error:oracle-constraint-validate', 'error:oracle-index-not-online',
-    'error:oracle-online-unsupported-edition', 'error:oracle-online-unsupported-edition', 'warning:missing-down',
-    'warning:oracle-ddl-commits-dml', 'warning:oracle-ddl-lock-timeout', 'warning:oracle-drop-column-rewrites',
+    'error:drop-column',
+    'error:oracle-add-column-default',
+    'error:oracle-constraint-validate',
+    'error:oracle-index-not-online',
+    'error:oracle-online-unsupported-edition',
+    'error:oracle-online-unsupported-edition',
+    'warning:missing-down',
+    'warning:oracle-ddl-commits-dml',
+    'warning:oracle-ddl-lock-timeout',
+    'warning:oracle-drop-column-rewrites',
   ]);
   assert.deepEqual(rulesOf('bad/db2').found, [
-    'error:change-column-type', 'error:change-column-type', 'error:db2-constraint-check', 'error:db2-reorg-limit', 'error:db2-reorg-pending',
-    'error:drop-column', 'error:drop-column', 'warning:db2-lock-timeout', 'warning:db2-reorg-offline', 'warning:missing-down', 'warning:not-atomic',
+    'error:change-column-type',
+    'error:change-column-type',
+    'error:db2-constraint-check',
+    'error:db2-reorg-limit',
+    'error:db2-reorg-pending',
+    'error:drop-column',
+    'error:drop-column',
+    'warning:db2-lock-timeout',
+    'warning:db2-reorg-offline',
+    'warning:missing-down',
+    'warning:not-atomic',
   ]);
   assert.deepEqual(rulesOf('bad/oracle-plsql').found, ['error:oracle-missing-slash', 'warning:missing-down', 'warning:oracle-ddl-lock-timeout']);
-  for (const dir of ['bad/postgres', 'bad/sqlite', 'bad/postgres-locks', 'bad/mysql', 'bad/sqlite-rebuild', 'bad/mssql', 'bad/mssql-efcore', 'bad/mssql-dacpac', 'bad/oracle', 'bad/oracle-plsql', 'bad/db2']) assert.equal(rulesOf(dir).code, 1, dir);
+  for (const dir of [
+    'bad/postgres',
+    'bad/sqlite',
+    'bad/postgres-locks',
+    'bad/mysql',
+    'bad/sqlite-rebuild',
+    'bad/mssql',
+    'bad/mssql-efcore',
+    'bad/mssql-dacpac',
+    'bad/oracle',
+    'bad/oracle-plsql',
+    'bad/db2',
+  ])
+    assert.equal(rulesOf(dir).code, 1, dir);
 });

@@ -33,7 +33,13 @@ export const USAGE = `usage: migration-lint.mjs <file|dir|->... [options]
 
 exit: 0 nothing at the failure level, 1 findings, 2 could not run (never a pass)`;
 
-interface CliOptions extends LintOptions { format: string; failOn: FailOn | null; history: boolean; schema: string[]; help: boolean }
+interface CliOptions extends LintOptions {
+  format: string;
+  failOn: FailOn | null;
+  history: boolean;
+  schema: string[];
+  help: boolean;
+}
 
 const parseArgs = (argv: string[]): CliOptions => {
   const opts: CliOptions = { paths: [], format: 'text', failOn: null, history: false, schema: [], help: false };
@@ -75,11 +81,21 @@ const formatFrom = (argv: string[]) => {
 const errorStack = (e: unknown) => (typeof e === 'object' && e !== null && 'stack' in e ? e.stack : undefined);
 const errorMessage = (e: unknown) => (typeof e === 'object' && e !== null && 'message' in e ? e.message : undefined);
 
-export const runLintCli = (argv: string[], { out = (s: string) => console.log(s), err = (s: string) => console.error(s), name = 'migration-lint.mjs' }: { out?: (s: string) => void; err?: (s: string) => void; name?: string } = {}): number => {
+export const runLintCli = (
+  argv: string[],
+  {
+    out = (s: string) => console.log(s),
+    err = (s: string) => console.error(s),
+    name = 'migration-lint.mjs',
+  }: { out?: (s: string) => void; err?: (s: string) => void; name?: string } = {},
+): number => {
   const format = formatFrom(argv);
   try {
     const opts = parseArgs(argv);
-    if (opts.help) { out(USAGE.replace('usage: migration-lint.mjs', `usage: ${name}`)); return 0; }
+    if (opts.help) {
+      out(USAGE.replace('usage: migration-lint.mjs', `usage: ${name}`));
+      return 0;
+    }
     opts.stdin = opts.paths.includes('-') ? decodeSql(readFileSync(0)) : null;
     const result = lintTargets(opts);
     out(renderResult(result, opts.format));

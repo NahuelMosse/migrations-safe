@@ -7,7 +7,11 @@ import { parseServerVersion } from '../server-version.mjs';
 import type { ColumnRef, Engine, EngineOptions, EngineSpec, ScriptArgsOptions, ScriptInputOptions, TableRef } from './shared.mjs';
 import { MIGRATION_APP, POLLER_APP, PROBE_TABLE, SEED_APP, docker, firstLines } from './shared.mjs';
 
-export interface MssqlBaseOptions { app?: string; db?: string; extra?: string[] }
+export interface MssqlBaseOptions {
+  app?: string;
+  db?: string;
+  extra?: string[];
+}
 export interface MssqlEngine extends Engine {
   sqlcmd: string;
   found?: boolean;
@@ -28,25 +32,55 @@ const NOCOUNT = 'SET NOCOUNT ON;\n';
 const pollSql = `SELECT x.m + CHAR(9) + x.s + '.' + x.n FROM (SELECT l.request_mode AS m, OBJECT_SCHEMA_NAME(TRY_CAST(l.resource_associated_entity_id AS int), l.resource_database_id) AS s, OBJECT_NAME(TRY_CAST(l.resource_associated_entity_id AS int), l.resource_database_id) AS n FROM sys.dm_tran_locks l JOIN sys.dm_exec_sessions se ON se.session_id = l.request_session_id WHERE l.resource_type = 'OBJECT' AND l.resource_database_id = DB_ID('${DATABASE}') AND se.host_name = '${MIGRATION_APP}' AND l.request_mode IN ('Sch-M', 'X', 'SIX', 'S') AND (l.request_status = 'GRANT' OR l.request_mode = 'Sch-M')) x WHERE x.n IS NOT NULL AND x.s NOT IN ('sys', 'INFORMATION_SCHEMA');`;
 const go = (sql: string) => `${NOCOUNT}${sql}\nGO\n`;
 
-const mark = (tag: string) => `SELECT CONCAT('@@${tag} ', CONVERT(varchar(40), CAST(DATEDIFF_BIG(microsecond, '1970-01-01', SYSUTCDATETIME()) AS decimal(30, 0)) / 1000000.0));\nGO\n`;
+const mark = (tag: string) =>
+  `SELECT CONCAT('@@${tag} ', CONVERT(varchar(40), CAST(DATEDIFF_BIG(microsecond, '1970-01-01', SYSUTCDATETIME()) AS decimal(30, 0)) / 1000000.0));\nGO\n`;
 
 export const makeMssql = ({ kind, image, tag }: EngineSpec, { edition = 'standard' }: EngineOptions = {}): MssqlEngine => {
   const year = parseServerVersion('mssql', tag)?.major ?? 2022;
   const enterprise = edition === 'enterprise';
   const pid = enterprise ? 'Developer' : year >= 2025 ? 'StandardDeveloper' : 'Express';
   const eng: MssqlEngine = {
-    kind, image, label: 'SQL Server', dialect: 'mssql', password: PASSWORD, database: DATABASE, implicitCommit: false,
+    kind,
+    image,
+    label: 'SQL Server',
+    dialect: 'mssql',
+    password: PASSWORD,
+    database: DATABASE,
+    implicitCommit: false,
     sqlcmd: SQLCMD[0],
     // the container needs O_DIRECT, which a tmpfs does not offer: data stays on the container's disk
     runArgs: () => ['-e', 'ACCEPT_EULA=Y', '-e', `MSSQL_SA_PASSWORD=${PASSWORD}`, '-e', `MSSQL_PID=${pid}`, image],
     // 127.0.0.1, not localhost: a container with no network has no IPv6 loopback and sqlcmd tries ::1 first.
     // -y 0 prints values at full width, unpadded and without headers (it cannot be combined with -h or -W).
-    base: (c: string, { app, db = DATABASE, extra = [] }: MssqlBaseOptions = {}) => ['exec', '-i', '-e', `SQLCMDPASSWORD=${PASSWORD}`, c, eng.sqlcmd, '-S', '127.0.0.1', '-U', 'sa',
-      ...(eng.sqlcmd.includes('tools18') ? ['-C'] : []), '-d', db, '-s', '\t', '-y', '0', '-r0', ...(app ? ['-H', app] : []), ...extra],
+    base: (c: string, { app, db = DATABASE, extra = [] }: MssqlBaseOptions = {}) => [
+      'exec',
+      '-i',
+      '-e',
+      `SQLCMDPASSWORD=${PASSWORD}`,
+      c,
+      eng.sqlcmd,
+      '-S',
+      '127.0.0.1',
+      '-U',
+      'sa',
+      ...(eng.sqlcmd.includes('tools18') ? ['-C'] : []),
+      '-d',
+      db,
+      '-s',
+      '\t',
+      '-y',
+      '0',
+      '-r0',
+      ...(app ? ['-H', app] : []),
+      ...extra,
+    ],
     detect: async (c: string) => {
       if (eng.found) return;
       const r = await docker(['exec', c, 'sh', '-c', `ls ${SQLCMD.join(' ')} 2>/dev/null | head -1`]);
-      if (r.code === 0 && r.out.trim()) { eng.sqlcmd = r.out.trim(); eng.found = true; }
+      if (r.code === 0 && r.out.trim()) {
+        eng.sqlcmd = r.out.trim();
+        eng.found = true;
+      }
     },
     readyArgs: (c: string) => eng.base(c, { db: 'master', extra: ['-Q', 'SET NOCOUNT ON; SELECT 1'] }),
     // the database is created once the server answers
@@ -59,14 +93,18 @@ export const makeMssql = ({ kind, image, tag }: EngineSpec, { edition = 'standar
       const running = r.out.trim().split(/\r?\n/)[0]?.trim() ?? '';
       const ok = enterprise ? /^(Developer|Enterprise)/i.test(running) : /^(Express|Standard)/i.test(running);
       return {
-        error: ok ? null : `--edition ${edition} asked for ${enterprise ? 'Developer (Enterprise features)' : 'a non-Enterprise edition'} but the server reports "${running.slice(0, 60)}"`,
+        error: ok
+          ? null
+          : `--edition ${edition} asked for ${enterprise ? 'Developer (Enterprise features)' : 'a non-Enterprise edition'} but the server reports "${running.slice(0, 60)}"`,
         note: `edition: ${running} (MSSQL_PID=${pid} for --edition ${edition})`,
       };
     },
     // Express stops at 10 GB per database: a bigger seed cannot load, and a rehearsal that cannot load says so
     checkSeed: (bytes: number) => {
       if (pid === 'Express' && bytes > EXPRESS_LIMIT_BYTES)
-        throw new RehearsalUsageError(`the seed is ${(bytes / 1024 ** 3).toFixed(1)} GB unpacked and SQL Server Express (${year}, which --edition standard uses) stops at 10 GB per database: rehearse on --edition enterprise (Developer, no limit), or with a smaller seed`);
+        throw new RehearsalUsageError(
+          `the seed is ${(bytes / 1024 ** 3).toFixed(1)} GB unpacked and SQL Server Express (${year}, which --edition standard uses) stops at 10 GB per database: rehearse on --edition enterprise (Developer, no limit), or with a smaller seed`,
+        );
     },
     scriptArgs: (c: string, { app, stopOnError }: ScriptArgsOptions) => eng.base(c, { app, extra: stopOnError ? ['-b'] : [] }),
     scriptInput: (sql: string, { wrap, marks }: ScriptInputOptions) => ({
@@ -82,15 +120,23 @@ export const makeMssql = ({ kind, image, tag }: EngineSpec, { edition = 'standar
       return m ? `Msg ${m[1]} at line ${m[2]}` : 'Msg';
     },
     q: go,
-    metaSql: go(`SELECT SCHEMA_NAME(t.schema_id), t.name, c.name, ty.name + CASE WHEN ty.name IN ('varchar', 'nvarchar', 'char', 'nchar', 'varbinary', 'binary') THEN '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(CASE WHEN ty.name LIKE 'n%' THEN c.max_length / 2 ELSE c.max_length END AS varchar(10)) END + ')' WHEN ty.name IN ('decimal', 'numeric') THEN '(' + CAST(c.precision AS varchar(5)) + ',' + CAST(c.scale AS varchar(5)) + ')' ELSE '' END FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id JOIN sys.types ty ON ty.user_type_id = c.user_type_id WHERE t.is_ms_shipped = 0 ORDER BY SCHEMA_NAME(t.schema_id), t.name, c.column_id;`),
+    metaSql: go(
+      `SELECT SCHEMA_NAME(t.schema_id), t.name, c.name, ty.name + CASE WHEN ty.name IN ('varchar', 'nvarchar', 'char', 'nchar', 'varbinary', 'binary') THEN '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(CASE WHEN ty.name LIKE 'n%' THEN c.max_length / 2 ELSE c.max_length END AS varchar(10)) END + ')' WHEN ty.name IN ('decimal', 'numeric') THEN '(' + CAST(c.precision AS varchar(5)) + ',' + CAST(c.scale AS varchar(5)) + ')' ELSE '' END FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id JOIN sys.types ty ON ty.user_type_id = c.user_type_id WHERE t.is_ms_shipped = 0 ORDER BY SCHEMA_NAME(t.schema_id), t.name, c.column_id;`,
+    ),
     tableKey: (schema: string, table: string) => (schema === 'dbo' ? table : `${schema}.${table}`),
     statsSql: (key: string, { schema, name }: TableRef, cols: ColumnRef[]) => {
-      const v = (c: ColumnRef) => (BINARY.test(c.type) ? `CONVERT(varchar(max), ${quote(c.name)}, 1)` : /^(?:geometry|geography|hierarchyid)\b/i.test(c.type) ? `${quote(c.name)}.ToString()` : `CAST(${quote(c.name)} AS nvarchar(max))`);
+      const v = (c: ColumnRef) =>
+        BINARY.test(c.type)
+          ? `CONVERT(varchar(max), ${quote(c.name)}, 1)`
+          : /^(?:geometry|geography|hierarchyid)\b/i.test(c.type)
+            ? `${quote(c.name)}.ToString()`
+            : `CAST(${quote(c.name)} AS nvarchar(max))`;
       return `SELECT (SELECT ${literal(key)} AS t, COUNT_BIG(*) AS n${cols.map((c: ColumnRef, i: number) => `, COUNT(${quote(c.name)}) AS c${i}, COUNT(DISTINCT ${v(c)}) AS d${i}, ISNULL(SUM(CAST(LEN(${v(c)}) AS bigint)), 0) AS l${i}, MIN(${v(c)}) AS lo${i}, MAX(${v(c)}) AS hi${i}`).join('')} FROM ${quote(schema)}.${quote(name)} FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);`;
     },
     normalizeLockTable: (t: string) => t.replace(/^dbo\./i, ''),
     startupMs: 600000,
-    shell: (c: string) => `docker exec -it -e SQLCMDPASSWORD='${PASSWORD}' ${c} ${eng.sqlcmd} -S 127.0.0.1 -U sa${eng.sqlcmd.includes('tools18') ? ' -C' : ''} -d ${DATABASE}`,
+    shell: (c: string) =>
+      `docker exec -it -e SQLCMDPASSWORD='${PASSWORD}' ${c} ${eng.sqlcmd} -S 127.0.0.1 -U sa${eng.sqlcmd.includes('tools18') ? ' -C' : ''} -d ${DATABASE}`,
     probe: {
       create: go(`CREATE TABLE ${PROBE_TABLE} (id int);`),
       drop: go(`DROP TABLE ${PROBE_TABLE};`),

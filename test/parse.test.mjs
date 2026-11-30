@@ -26,16 +26,23 @@ test('PostgreSQL block comments nest', () => {
 
 test('MySQL block comments do not nest and # starts a comment', () => {
   const stmts = parse('/* a /* b */ DROP TABLE x; # DROP TABLE y;\nDROP TABLE z;', { dialect: 'mysql' }).statements;
-  assert.deepEqual(stmts.map((s) => s.text), ['DROP TABLE x', 'DROP TABLE z']);
+  assert.deepEqual(
+    stmts.map((s) => s.text),
+    ['DROP TABLE x', 'DROP TABLE z'],
+  );
 });
 
 test('line numbers survive comments, strings and dollar quoting', () => {
   const sql = "-- one\n/* two\nthree */\nSELECT 'a\nb';\nDO $$\nBEGIN\nEND\n$$;\nDROP TABLE t;";
-  assert.deepEqual(parse(sql).statements.map((s) => s.line), [4, 6, 10]);
+  assert.deepEqual(
+    parse(sql).statements.map((s) => s.line),
+    [4, 6, 10],
+  );
 });
 
 test('goose StatementBegin/StatementEnd keeps a function body as one statement', () => {
-  const sql = '-- +goose Up\n-- +goose StatementBegin\nCREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;\nSELECT 2;\n-- +goose StatementEnd\n-- +goose Down\nDROP FUNCTION f;';
+  const sql =
+    '-- +goose Up\n-- +goose StatementBegin\nCREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;\nSELECT 2;\n-- +goose StatementEnd\n-- +goose Down\nDROP FUNCTION f;';
   const p = parse(sql);
   assert.equal(p.statements.length, 1);
   assert.equal(p.hasDownSection, true);
@@ -82,11 +89,17 @@ test('directives must be comments of their own, name a known rule and give a rea
   assert.ok(!ok.some((f) => f.rule === 'drop-column' || f.rule === 'invalid-directive'));
 
   const noReason = findings(`-- migration-lint: allow drop-column\n${base}`);
-  assert.ok(noReason.some((f) => f.rule === 'drop-column'), 'no reason: nothing is silenced');
+  assert.ok(
+    noReason.some((f) => f.rule === 'drop-column'),
+    'no reason: nothing is silenced',
+  );
   assert.ok(noReason.some((f) => f.rule === 'invalid-directive' && f.level === 'warning'));
 
   const prose = findings(`-- the plan says migration-lint: allow drop-column -- approved\n${base}`);
-  assert.ok(prose.some((f) => f.rule === 'drop-column'), 'a prose mention silences nothing');
+  assert.ok(
+    prose.some((f) => f.rule === 'drop-column'),
+    'a prose mention silences nothing',
+  );
   assert.ok(prose.some((f) => f.rule === 'invalid-directive'));
 
   const typo = findings(`-- migration-lint: allow drop-colum -- approved by ana\n${base}`);
@@ -99,10 +112,21 @@ test('directives must be comments of their own, name a known rule and give a rea
 
 test('allow applies to the statement it precedes or trails, allow-file to the whole file', () => {
   const sql = '-- migration-lint: allow drop-column -- approved by ana\nALTER TABLE a DROP COLUMN x;\nALTER TABLE b DROP COLUMN y;';
-  assert.deepEqual(findings(sql).filter((f) => f.rule === 'drop-column').map((f) => f.line), [3]);
+  assert.deepEqual(
+    findings(sql)
+      .filter((f) => f.rule === 'drop-column')
+      .map((f) => f.line),
+    [3],
+  );
   const trailing = 'ALTER TABLE a DROP COLUMN x; -- migration-lint: allow drop-column -- approved by ana\nALTER TABLE b DROP COLUMN y;';
-  assert.deepEqual(findings(trailing).filter((f) => f.rule === 'drop-column').map((f) => f.line), [2]);
-  const file = '-- migration-lint: allow-file drop-column, missing-lock-timeout -- contract step approved by ana\nALTER TABLE a DROP COLUMN x;\nALTER TABLE b DROP COLUMN y;';
+  assert.deepEqual(
+    findings(trailing)
+      .filter((f) => f.rule === 'drop-column')
+      .map((f) => f.line),
+    [2],
+  );
+  const file =
+    '-- migration-lint: allow-file drop-column, missing-lock-timeout -- contract step approved by ana\nALTER TABLE a DROP COLUMN x;\nALTER TABLE b DROP COLUMN y;';
   assert.deepEqual(ids(file, { runner: 'flyway' }), []);
 });
 

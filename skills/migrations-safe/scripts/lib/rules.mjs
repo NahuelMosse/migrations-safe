@@ -202,8 +202,7 @@ export const lintSql = (sql, ctx = {}) => {
     const createdHere = new Set();
     const tables = cloneSchema(ctx.schema ?? new Map());
     // Flyway runs a script outside a transaction when every statement in it cannot run inside one.
-    const flywayAutoCommit = profile.id === 'flyway' && texts.length > 0
-        && texts.filter((t) => !NON_DDL.test(t)).every((t) => /\bconcurrently\b/i.test(t));
+    const flywayAutoCommit = profile.id === 'flyway' && texts.length > 0 && texts.filter((t) => !NON_DDL.test(t)).every((t) => /\bconcurrently\b/i.test(t));
     const noTransaction = markers.noTransaction || ctx.noTransaction === true || flywayAutoCommit;
     // SQL a runner generated (stdin) shows its own transaction: BEGIN/COMMIT present means wrapped.
     const generated = ctx.generated === true && profile.generatesSql;
@@ -231,13 +230,22 @@ export const lintSql = (sql, ctx = {}) => {
     for (const c of parsed.comments) {
         if (!/\bWarnings:/.test(c.text))
             continue;
-        const bullets = c.text.replace(/\*\/\s*$/, '').split(/\n\s*-\s+/).slice(1).map((b) => flat(b).trim());
+        const bullets = c.text
+            .replace(/\*\/\s*$/, '')
+            .split(/\n\s*-\s+/)
+            .slice(1)
+            .map((b) => flat(b).trim());
         bullets.forEach((b) => add(c.statement, 'prisma-data-loss-warning', `Prisma warns: ${b}`, {
-            line: c.line, level: /about to drop|will be lost|cannot be cast|data in|dropped/i.test(b) ? ERROR : WARN,
+            line: c.line,
+            level: /about to drop|will be lost|cannot be cast|data in|dropped/i.test(b) ? ERROR : WARN,
         }));
     }
     const mysqlAlterRules = (k, table, actions) => mysqlRules({
-        add: (rule, message, extra) => add(k, rule, message, extra), table, actions, version: mysqlVersion, fkChecksOff,
+        add: (rule, message, extra) => add(k, rule, message, extra),
+        table,
+        actions,
+        version: mysqlVersion,
+        fkChecksOff,
         state: { enums, indexed, defs, instantVersions },
     });
     const alterRules = (k, table, rawActions, text) => {
@@ -260,17 +268,31 @@ export const lintSql = (sql, ctx = {}) => {
             }
         }
         if (ora && existing)
-            oracleAlterRules({ add: (rule, message, extra) => add(k, rule, message, extra), table, actions, version: serverVersion, text, edition: edition });
+            oracleAlterRules({
+                add: (rule, message, extra) => add(k, rule, message, extra),
+                table,
+                actions,
+                version: serverVersion,
+                text,
+                edition: edition,
+            });
         if (ms && existing)
-            mssqlAlterRules({ add: (rule, message, extra) => add(k, rule, message, extra), table, actions, version: serverVersion, edition: edition, defs: tsql });
+            mssqlAlterRules({
+                add: (rule, message, extra) => add(k, rule, message, extra),
+                table,
+                actions,
+                version: serverVersion,
+                edition: edition,
+                defs: tsql,
+            });
         if (dialect === 'mysql' && !/\balgorithm\s*=/i.test(text))
             add(k, 'mysql-no-algorithm', `ALTER TABLE ${table} without ALGORITHM/LOCK may copy the table under lock: declare ALGORITHM=INSTANT (alone, it takes no LOCK clause) or ALGORITHM=INPLACE, LOCK=NONE so it fails instead; for a COPY on a big table use gh-ost`);
         for (const a of actions) {
             let m;
             if (/^drop column\b/i.test(a) || (/^drop\s+\S/i.test(a) && !NOT_COLUMN_DROP.test(a)))
                 add(k, 'drop-column', `drops a column of ${table}: the running code still selects or inserts it — contract step only, after a release that stopped using it, with a backup and a recorded approval${ms ? DROP_COLUMN_NOTE : ''}`);
-            const renamesColumn = a.match(/^rename (?:column )?(?!to\b|constraint\b|as\b|index\b|key\b)\S+ to \S+/i)
-                || (dialect === 'mysql' && (m = a.match(/^change (?:column )?(\S+) (\S+)/i)) && name(m[1]) !== name(m[2]));
+            const renamesColumn = a.match(/^rename (?:column )?(?!to\b|constraint\b|as\b|index\b|key\b)\S+ to \S+/i) ||
+                (dialect === 'mysql' && (m = a.match(/^change (?:column )?(\S+) (\S+)/i)) && name(m[1]) !== name(m[2]));
             if (renamesColumn)
                 add(k, 'rename-column', `renames a column of ${table} in one step: the code in production still uses the old name — expand (add new, write both, backfill), switch reads, contract later`);
             if (existing && (/^rename (?:to|as)\b/i.test(a) || /^set schema\b/i.test(a)) && !rebuilt(renamedTo.get(table)))
@@ -363,7 +385,8 @@ export const lintSql = (sql, ctx = {}) => {
                 learnTsql(t, tsql);
         }
         if (ms) {
-            if (mssqlIndexRules({ add: (rule, message, extra) => add(k, rule, message, extra), text: t, isExisting, edition: edition }) && firstLock === -1)
+            if (mssqlIndexRules({ add: (rule, message, extra) => add(k, rule, message, extra), text: t, isExisting, edition: edition }) &&
+                firstLock === -1)
                 firstLock = k;
             if (/\bwait_at_low_priority\b/i.test(t) && lockTimeoutAt === -1)
                 lockTimeoutAt = k;
@@ -391,11 +414,12 @@ export const lintSql = (sql, ctx = {}) => {
             const stmt = statements[k];
             if (stmt.plsql && stmt.slash === false)
                 add(k, 'oracle-missing-slash', 'a PL/SQL block (or CREATE PROCEDURE/FUNCTION/TRIGGER/PACKAGE/TYPE) must end with a `/` on a line of its own: without it SQL*Plus and Flyway keep reading, and the statements that follow become part of the block');
-            if (oracleStatementRules({ add: (rule, message, extra) => add(k, rule, message, extra), text: t, isExisting, edition: edition }) && firstLock === -1)
+            if (oracleStatementRules({ add: (rule, message, extra) => add(k, rule, message, extra), text: t, isExisting, edition: edition }) &&
+                firstLock === -1)
                 firstLock = k;
         }
         if (my) {
-            const optimize = t.match(new RegExp(String.raw `^optimize (?:(?:no_write_to_binlog|local) )?table (.*)$`, 'i'));
+            const optimize = t.match(/^optimize (?:(?:no_write_to_binlog|local) )?table (.*)$/i);
             for (const raw of optimize ? splitTopLevel(optimize[1]) : []) {
                 const table = name(raw);
                 if (!isExisting(table))
@@ -422,7 +446,7 @@ export const lintSql = (sql, ctx = {}) => {
             if (renameTables && firstLock === -1 && isExisting(name(renameTables[1].split(/\s+to\s+/i)[0])))
                 firstLock = k;
         }
-        const drop = t.match(new RegExp(String.raw `^drop table (?:if exists )?(.*)$`, 'i'));
+        const drop = t.match(/^drop table (?:if exists )?(.*)$/i);
         if (drop) {
             for (const raw of splitTopLevel(drop[1].replace(/\s+(cascade|restrict)\s*$/i, ''))) {
                 const table = name(raw);
@@ -463,7 +487,7 @@ export const lintSql = (sql, ctx = {}) => {
             add(k, 'drop-index-without-concurrently', 'DROP INDEX takes ACCESS EXCLUSIVE on its table: DROP INDEX CONCURRENTLY');
         if (pg && /\bconcurrently\b/i.test(t) && (explicitTx || wrapped))
             add(k, 'concurrently-in-transaction', explicitTx && !wrapped
-                ? 'CONCURRENTLY cannot run inside a transaction: put it in its own migration with the runner\'s no-transaction mode'
+                ? "CONCURRENTLY cannot run inside a transaction: put it in its own migration with the runner's no-transaction mode"
                 : `CONCURRENTLY cannot run inside a transaction, and ${profile.label} runs this file in one: put it in its own migration with the runner's no-transaction mode (goose \`-- +goose NO TRANSACTION\`, dbmate \`transaction:false\`, Atlas \`-- atlas:txmode none\`, Flyway \`executeInTransaction=false\`)`);
         if (explicitWrap && !reportedTx && (TX_START.test(t) || /^commit\b/i.test(t))) {
             reportedTx = true;
@@ -485,15 +509,15 @@ export const lintSql = (sql, ctx = {}) => {
         add(p.k, 'db2-reorg-pending', `${p.op} puts ${table} in REORG-pending state: until a classic REORG TABLE completes, most operations on it fail with SQLSTATE 57007 (reads are limited to table scans) — follow the statement with CALL SYSPROC.ADMIN_CMD('REORG TABLE ${table}') in this migration, and rehearse how long it takes`);
     if (db2 && firstLock !== -1 && (lockTimeoutAt === -1 || lockTimeoutAt > firstLock))
         add(firstLock, 'db2-lock-timeout', lockTimeoutAt === -1
-            ? "DDL on an existing table without SET CURRENT LOCK TIMEOUT: LOCKTIMEOUT defaults to -1, so the statement waits for its lock without limit behind any transaction holding the table, and every later query queues behind it — SET CURRENT LOCK TIMEOUT 5 first, and retry on failure"
+            ? 'DDL on an existing table without SET CURRENT LOCK TIMEOUT: LOCKTIMEOUT defaults to -1, so the statement waits for its lock without limit behind any transaction holding the table, and every later query queues behind it — SET CURRENT LOCK TIMEOUT 5 first, and retry on failure'
             : 'CURRENT LOCK TIMEOUT is set after the first DDL on an existing table, so that statement waits for its lock without a limit: move the SET before it', { line: statements[firstLock].line });
     if (ora && firstLock !== -1 && (lockTimeoutAt === -1 || lockTimeoutAt > firstLock))
         add(firstLock, 'oracle-ddl-lock-timeout', lockTimeoutAt === -1
-            ? "DDL on an existing table without ALTER SESSION SET DDL_LOCK_TIMEOUT: Oracle does not queue the statement, it fails at once with ORA-00054 (resource busy) when any transaction holds the table — the risk is a half-applied deploy (each DDL committed, the rest not run); ALTER SESSION SET DDL_LOCK_TIMEOUT = 30 makes it wait up to 30 s instead, and retry the whole migration on failure"
+            ? 'DDL on an existing table without ALTER SESSION SET DDL_LOCK_TIMEOUT: Oracle does not queue the statement, it fails at once with ORA-00054 (resource busy) when any transaction holds the table — the risk is a half-applied deploy (each DDL committed, the rest not run); ALTER SESSION SET DDL_LOCK_TIMEOUT = 30 makes it wait up to 30 s instead, and retry the whole migration on failure'
             : 'DDL_LOCK_TIMEOUT is set after the first DDL on an existing table, so that statement fails at once on a busy table: move the ALTER SESSION before it', { line: statements[firstLock].line });
     if (ms && firstLock !== -1 && (lockTimeoutAt === -1 || lockTimeoutAt > firstLock))
         add(firstLock, 'mssql-lock-timeout', lockTimeoutAt === -1
-            ? "DDL on an existing table without SET LOCK_TIMEOUT: the statement waits for its schema lock behind any open transaction without a limit, and every later query on the table queues behind it — SET LOCK_TIMEOUT 5000 (milliseconds) first, or WAIT_AT_LOW_PRIORITY on the online rebuild / SWITCH (SQL Server 2014+), and retry on failure"
+            ? 'DDL on an existing table without SET LOCK_TIMEOUT: the statement waits for its schema lock behind any open transaction without a limit, and every later query on the table queues behind it — SET LOCK_TIMEOUT 5000 (milliseconds) first, or WAIT_AT_LOW_PRIORITY on the online rebuild / SWITCH (SQL Server 2014+), and retry on failure'
             : 'LOCK_TIMEOUT is set after the first DDL on an existing table, so that statement waits for its lock without a limit: move the SET before it', { line: statements[firstLock].line });
     if (pg && firstLock !== -1 && (lockTimeoutAt === -1 || lockTimeoutAt > firstLock))
         add(firstLock, 'missing-lock-timeout', lockTimeoutAt === -1
@@ -511,7 +535,14 @@ export const lintSql = (sql, ctx = {}) => {
         add(0, 'not-atomic', `${ddl.length} statements outside a transaction: a failure halfway leaves the schema between versions — BEGIN/COMMIT, or pass --runner (or add the runner's config file) when the runner wraps each file`);
     findings.sort((a, b) => a.line - b.line);
     return {
-        findings, hasDownSection, dialect, statements: statements.length, markers, downSql: parsed.downSql,
-        irreversible: directiveState.irreversible !== null, createdTables: createdHere, schema: tables,
+        findings,
+        hasDownSection,
+        dialect,
+        statements: statements.length,
+        markers,
+        downSql: parsed.downSql,
+        irreversible: directiveState.irreversible !== null,
+        createdTables: createdHere,
+        schema: tables,
     };
 };

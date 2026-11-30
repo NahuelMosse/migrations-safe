@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DIALECTS, sniffDialect } from '../skills/migrations-safe/scripts/lib/runners.mjs';
-import { DEFAULT_EDITION, parseServerVersion, projectServerVersion, serverVersionOrThrow, versionAtLeast } from '../skills/migrations-safe/scripts/lib/server-version.mjs';
+import {
+  DEFAULT_EDITION,
+  parseServerVersion,
+  projectServerVersion,
+  serverVersionOrThrow,
+  versionAtLeast,
+} from '../skills/migrations-safe/scripts/lib/server-version.mjs';
 import { lintCli, put, scratch } from './helpers.mjs';
 
 test('the dialect registry lists the six dialects', () => {
@@ -47,7 +53,11 @@ test('server versions: SQL Server by year or major, Oracle and Db2 by release', 
 test('the server version of a project is read from its compose file, per dialect', (t) => {
   const dir = scratch(t);
   put(dir, '.git/HEAD', '');
-  put(dir, 'docker-compose.yml', 'services:\n  a:\n    image: mcr.microsoft.com/mssql/server:2019-latest\n  b:\n    image: gvenzl/oracle-free:23-slim\n  c:\n    image: icr.io/db2_community/db2:11.5.9.0\n');
+  put(
+    dir,
+    'docker-compose.yml',
+    'services:\n  a:\n    image: mcr.microsoft.com/mssql/server:2019-latest\n  b:\n    image: gvenzl/oracle-free:23-slim\n  c:\n    image: icr.io/db2_community/db2:11.5.9.0\n',
+  );
   const sub = join(dir, 'db');
   put(dir, 'db/0001.sql', 'SELECT 1;');
   assert.equal(projectServerVersion(sub, 'mssql').version.major, 2019);

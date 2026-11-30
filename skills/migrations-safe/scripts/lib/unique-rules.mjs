@@ -16,17 +16,23 @@ const enclosed = (text, open) => {
     return null;
 };
 // Plain column names of a key list; an expression part is left out, since its nullability is not declared.
-const keyColumns = (list) => splitTopLevel(list).map((p) => p.match(KEY_PART)?.[1]).filter(Boolean).map(name);
+const keyColumns = (list) => splitTopLevel(list)
+    .map((p) => p.match(KEY_PART)?.[1])
+    .filter(Boolean)
+    .map(name);
 const keyList = (element, keyword) => {
     const at = element.search(keyword);
     const open = at === -1 ? -1 : element.indexOf('(', at);
-    return open === -1 ? null : enclosed(element, open)?.inside ?? null;
+    return open === -1 ? null : (enclosed(element, open)?.inside ?? null);
 };
 export const uniqueOnNullable = ({ texts, add }) => {
     const nullable = new Map();
     const keys = [];
-    const columns = (table) => { if (!nullable.has(table))
-        nullable.set(table, new Map()); return nullable.get(table); };
+    const columns = (table) => {
+        if (!nullable.has(table))
+            nullable.set(table, new Map());
+        return nullable.get(table);
+    };
     const define = (k, table, def) => {
         const col = def.match(new RegExp(`^(${ident})\\s+\\S`))?.[1];
         if (!col)

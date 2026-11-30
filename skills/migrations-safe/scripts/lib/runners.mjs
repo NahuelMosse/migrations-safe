@@ -15,81 +15,186 @@ import { dirname, join, resolve } from 'node:path';
 import { hintedDialect } from './dialect-hints.mjs';
 export const PROFILES = {
     prisma: {
-        label: 'Prisma Migrate', downs: false, wraps: 'multi', order: 'strict', foreignKeys: 'on', generatesSql: false,
-        layout: 'one directory per migration with migration.sql', manifests: [/(^|\/)migration_lock\.toml$/],
+        label: 'Prisma Migrate',
+        downs: false,
+        wraps: 'multi',
+        order: 'strict',
+        foreignKeys: 'on',
+        generatesSql: false,
+        layout: 'one directory per migration with migration.sql',
+        manifests: [/(^|\/)migration_lock\.toml$/],
         config: ['prisma/schema.prisma', 'prisma.config.ts', 'prisma.config.js', 'migration_lock.toml'],
     },
     drizzle: {
-        label: 'Drizzle Kit', downs: false, wraps: true, order: 'strict', foreignKeys: 'on', generatesSql: false,
-        layout: 'NNNN_name.sql plus meta/_journal.json', manifests: [/(^|\/)meta\/[^/]+\.json$/],
+        label: 'Drizzle Kit',
+        downs: false,
+        wraps: true,
+        order: 'strict',
+        foreignKeys: 'on',
+        generatesSql: false,
+        layout: 'NNNN_name.sql plus meta/_journal.json',
+        manifests: [/(^|\/)meta\/[^/]+\.json$/],
         config: ['drizzle.config.ts', 'drizzle.config.js', 'drizzle.config.mjs', 'drizzle.config.cjs', 'drizzle.config.json', 'meta/_journal.json'],
     },
     flyway: {
-        label: 'Flyway', downs: false, wraps: true, order: 'strict', foreignKeys: 'off', generatesSql: false,
+        label: 'Flyway',
+        downs: false,
+        wraps: true,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: false,
         layout: 'V<version>__name.sql, R__name.sql (repeatable), U<version>__name.sql',
         manifests: [/(^|\/)R__[^/]*$/, /(^|\/)flyway\.(conf|toml)$/],
         config: ['flyway.conf', 'flyway.toml', 'conf/flyway.conf'],
     },
     liquibase: {
-        label: 'Liquibase', downs: true, wraps: true, order: 'graph', foreignKeys: 'off', generatesSql: false,
-        layout: 'changelog files included from a master changelog', manifests: [/(^|\/)(db\.)?changelog-master\.[^/]+$/, /(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/],
+        label: 'Liquibase',
+        downs: true,
+        wraps: true,
+        order: 'graph',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'changelog files included from a master changelog',
+        manifests: [/(^|\/)(db\.)?changelog-master\.[^/]+$/, /(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/],
         config: ['liquibase.properties', 'db.changelog-master.xml', 'db.changelog-master.yaml', 'db.changelog-master.yml', 'db.changelog-master.json'],
     },
     goose: {
-        label: 'goose', downs: true, wraps: true, order: 'strict', foreignKeys: 'off', generatesSql: false,
-        layout: 'one file with -- +goose Up / Down sections', manifests: [], config: [],
+        label: 'goose',
+        downs: true,
+        wraps: true,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'one file with -- +goose Up / Down sections',
+        manifests: [],
+        config: [],
     },
     dbmate: {
-        label: 'dbmate', downs: true, wraps: true, order: 'lenient', foreignKeys: 'off', generatesSql: false,
-        layout: 'one file with -- migrate:up / migrate:down sections', manifests: [], config: [],
+        label: 'dbmate',
+        downs: true,
+        wraps: true,
+        order: 'lenient',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'one file with -- migrate:up / migrate:down sections',
+        manifests: [],
+        config: [],
     },
     'golang-migrate': {
-        label: 'golang-migrate', downs: true, wraps: 'multi', order: 'strict', foreignKeys: 'off', generatesSql: false,
-        layout: '<version>_name.up.sql and .down.sql', manifests: [], config: [],
+        label: 'golang-migrate',
+        downs: true,
+        wraps: 'multi',
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: '<version>_name.up.sql and .down.sql',
+        manifests: [],
+        config: [],
     },
     atlas: {
-        label: 'Atlas', downs: false, wraps: true, order: 'strict', foreignKeys: 'off', generatesSql: false,
-        layout: 'versioned .sql files plus atlas.sum', manifests: [/(^|\/)atlas\.sum$/, /(^|\/)atlas\.hcl$/],
+        label: 'Atlas',
+        downs: false,
+        wraps: true,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'versioned .sql files plus atlas.sum',
+        manifests: [/(^|\/)atlas\.sum$/, /(^|\/)atlas\.hcl$/],
         config: ['atlas.hcl', 'atlas.sum'],
     },
     alembic: {
-        label: 'Alembic', downs: true, wraps: true, order: 'graph', foreignKeys: 'off', generatesSql: true,
-        layout: 'Python revisions linked by down_revision', manifests: [], config: ['alembic.ini'],
+        label: 'Alembic',
+        downs: true,
+        wraps: true,
+        order: 'graph',
+        foreignKeys: 'off',
+        generatesSql: true,
+        layout: 'Python revisions linked by down_revision',
+        manifests: [],
+        config: ['alembic.ini'],
         hint: 'alembic upgrade <from>:<to> --sql',
     },
     django: {
-        label: 'Django', downs: true, wraps: true, order: 'graph', foreignKeys: 'on', generatesSql: true,
-        layout: 'Python migrations linked by dependencies', manifests: [], config: ['manage.py'],
+        label: 'Django',
+        downs: true,
+        wraps: true,
+        order: 'graph',
+        foreignKeys: 'on',
+        generatesSql: true,
+        layout: 'Python migrations linked by dependencies',
+        manifests: [],
+        config: ['manage.py'],
         hint: 'python manage.py sqlmigrate <app> <migration>',
     },
     knex: {
-        label: 'Knex', downs: true, wraps: true, order: 'strict', foreignKeys: 'off', generatesSql: true,
-        layout: 'JS/TS migrations with up and down', manifests: [],
+        label: 'Knex',
+        downs: true,
+        wraps: true,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: true,
+        layout: 'JS/TS migrations with up and down',
+        manifests: [],
         config: ['knexfile.js', 'knexfile.ts', 'knexfile.cjs', 'knexfile.mjs'],
         hint: 'run knex migrate:latest on a scratch database with DEBUG=knex:query and pipe the statements',
     },
     rails: {
-        label: 'Rails', downs: true, wraps: true, order: 'lenient', foreignKeys: 'off', generatesSql: true,
-        layout: 'db/migrate/<timestamp>_name.rb', manifests: [/(^|\/)db\/(schema\.rb|structure\.sql)$/], config: ['config/application.rb'],
+        label: 'Rails',
+        downs: true,
+        wraps: true,
+        order: 'lenient',
+        foreignKeys: 'off',
+        generatesSql: true,
+        layout: 'db/migrate/<timestamp>_name.rb',
+        manifests: [/(^|\/)db\/(schema\.rb|structure\.sql)$/],
+        config: ['config/application.rb'],
         hint: 'run rails db:migrate on a scratch database with the SQL logged and pipe the statements',
     },
     efcore: {
-        label: 'EF Core migrations', downs: true, wraps: false, order: 'strict', foreignKeys: 'off', generatesSql: true,
-        layout: 'C# migrations with a *ModelSnapshot.cs and the __EFMigrationsHistory table', manifests: [/ModelSnapshot\.cs$/], config: [],
+        label: 'EF Core migrations',
+        downs: true,
+        wraps: false,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: true,
+        layout: 'C# migrations with a *ModelSnapshot.cs and the __EFMigrationsHistory table',
+        manifests: [/ModelSnapshot\.cs$/],
+        config: [],
         hint: 'dotnet ef migrations script --idempotent',
     },
     dbup: {
-        label: 'DbUp', downs: false, wraps: false, order: 'lenient', foreignKeys: 'off', generatesSql: false,
-        layout: 'script files run in name order, journaled in the SchemaVersions table', manifests: [], config: [],
+        label: 'DbUp',
+        downs: false,
+        wraps: false,
+        order: 'lenient',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'script files run in name order, journaled in the SchemaVersions table',
+        manifests: [],
+        config: [],
     },
     sqlpackage: {
-        label: 'SqlPackage (DACPAC)', downs: false, wraps: false, order: 'graph', foreignKeys: 'off', generatesSql: true,
-        layout: 'a .sqlproj compared against the database', manifests: [/\.sqlproj$/], config: [],
+        label: 'SqlPackage (DACPAC)',
+        downs: false,
+        wraps: false,
+        order: 'graph',
+        foreignKeys: 'off',
+        generatesSql: true,
+        layout: 'a .sqlproj compared against the database',
+        manifests: [/\.sqlproj$/],
+        config: [],
         hint: 'sqlpackage /Action:Script',
     },
     raw: {
-        label: 'plain SQL files', downs: true, wraps: false, order: 'strict', foreignKeys: 'off', generatesSql: false,
-        layout: 'any .sql files, applied in name order by something else', manifests: [], config: [],
+        label: 'plain SQL files',
+        downs: true,
+        wraps: false,
+        order: 'strict',
+        foreignKeys: 'off',
+        generatesSql: false,
+        layout: 'any .sql files, applied in name order by something else',
+        manifests: [],
+        config: [],
     },
 };
 // Batch separators each runner understands: `GO` (SQL Server), `/` (Oracle PL/SQL) and a script-chosen statement
@@ -97,7 +202,11 @@ export const PROFILES = {
 // as one statement understands none, and the separator reaches the server as a syntax error. `raw` is applied by
 // something this tool cannot see (sqlcmd, SQL*Plus, the Db2 CLP), which reads all three.
 const SEPARATORS = {
-    flyway: ['GO', '/'], liquibase: ['GO', '/', 'terminator'], dbup: ['GO'], sqlpackage: ['GO'], efcore: ['GO'],
+    flyway: ['GO', '/'],
+    liquibase: ['GO', '/', 'terminator'],
+    dbup: ['GO'],
+    sqlpackage: ['GO'],
+    efcore: ['GO'],
     raw: ['GO', '/', 'terminator'],
 };
 for (const [id, p] of Object.entries(PROFILES))
@@ -107,12 +216,14 @@ export const DIALECTS = ['postgres', 'sqlite', 'mysql', 'mssql', 'oracle', 'db2'
 export const profileOf = (id) => ({ id, ...PROFILES[id] });
 export const isDialect = (d) => d != null && DIALECTS.includes(d);
 const CONFIG_PRIORITY = ['prisma', 'drizzle', 'atlas', 'liquibase', 'flyway', 'alembic', 'knex', 'django', 'rails'];
-const listDir = (dir) => { try {
-    return readdirSync(dir);
-}
-catch {
-    return [];
-} };
+const listDir = (dir) => {
+    try {
+        return readdirSync(dir);
+    }
+    catch {
+        return [];
+    }
+};
 // Runners recognised by what a directory holds rather than by one config file name.
 const DETECTORS = [
     ['sqlpackage', (dir) => listDir(dir).find((f) => /\.sqlproj$/i.test(f))],
@@ -143,12 +254,14 @@ export const runnerFromName = (fileName) => {
         return { id: 'golang-migrate', evidence: `file name ${fileName}` };
     return null;
 };
-const startDir = (path) => { try {
-    return statSync(path).isDirectory() ? path : dirname(path);
-}
-catch {
-    return dirname(path);
-} };
+const startDir = (path) => {
+    try {
+        return statSync(path).isDirectory() ? path : dirname(path);
+    }
+    catch {
+        return dirname(path);
+    }
+};
 // Directories from `start` upwards, stopping after the one that holds `.git` (or at the root).
 const ancestors = (start, limit = 8) => {
     const out = [];
@@ -194,14 +307,28 @@ export const wrapsFile = (profile, { noTransaction = false, statements = 0, dial
     const wraps = wrapsFor(profile, dialect);
     return !noTransaction && (wraps === true || (wraps === 'multi' && statements > 1));
 };
-const read = (p) => { try {
-    return readFileSync(p, 'utf8');
-}
-catch {
-    return '';
-} };
-const PROVIDERS = { postgresql: 'postgres', postgres: 'postgres', pg: 'postgres', sqlite: 'sqlite', mysql: 'mysql', mariadb: 'mysql', turso: 'sqlite', singlestore: 'mysql',
-    sqlserver: 'mssql', mssql: 'mssql', oracle: 'oracle', oracledb: 'oracle', db2: 'db2',
+const read = (p) => {
+    try {
+        return readFileSync(p, 'utf8');
+    }
+    catch {
+        return '';
+    }
+};
+const PROVIDERS = {
+    postgresql: 'postgres',
+    postgres: 'postgres',
+    pg: 'postgres',
+    sqlite: 'sqlite',
+    mysql: 'mysql',
+    mariadb: 'mysql',
+    turso: 'sqlite',
+    singlestore: 'mysql',
+    sqlserver: 'mssql',
+    mssql: 'mssql',
+    oracle: 'oracle',
+    oracledb: 'oracle',
+    db2: 'db2',
 };
 // Dialect of the project that owns `path`. `declared` ones come from a file whose job is to name the provider
 // (Prisma's migration_lock.toml, a Drizzle config). The rest is inferred from the files of every directory from
@@ -238,8 +365,11 @@ export const projectDialect = (path) => {
     const best = found.reduce((a, b) => (b.tier < a.tier ? b : a));
     if (best.declared)
         return best;
-    const elsewhere = found.filter((f) => f !== best).flatMap((f) => f.hints)
-        .filter((h) => h.dialect !== best.dialect).map((h) => `${h.dialect} from ${h.from} in ${h.dir}`);
+    const elsewhere = found
+        .filter((f) => f !== best)
+        .flatMap((f) => f.hints)
+        .filter((h) => h.dialect !== best.dialect)
+        .map((h) => `${h.dialect} from ${h.from} in ${h.dir}`);
     const conflict = [...new Set([...(best.conflict ?? []), ...elsewhere])];
     return { ...best, conflict: conflict.length ? conflict : null };
 };

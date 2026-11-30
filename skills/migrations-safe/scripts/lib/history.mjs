@@ -73,10 +73,13 @@ export const historyFindings = (repo, ref, { runner = null } = {}) => {
         const shown = git(repo, ['show', `${base.mergeBase}:${file}`]);
         return shown.status === 0 ? shown.stdout : '';
     };
-    const tree = (sha) => git(repo, ['ls-tree', '-r', '--name-only', '-z', sha]).stdout.split('\0').filter((f) => f && isMigrationFile(f));
+    const tree = (sha) => git(repo, ['ls-tree', '-r', '--name-only', '-z', sha])
+        .stdout.split('\0')
+        .filter((f) => f && isMigrationFile(f));
     const inMergeBase = new Set(tree(base.mergeBase));
     const settledFiles = new Set([...inMergeBase, ...tree(base.tip)]);
-    const present = git(repo, ['ls-files', '-co', '--exclude-standard', '-z']).stdout.split('\0')
+    const present = git(repo, ['ls-files', '-co', '--exclude-standard', '-z'])
+        .stdout.split('\0')
         .filter((f) => f && isMigrationFile(f) && existsSync(join(repo, f)));
     const filesByGroup = new Map();
     for (const f of new Set([...settledFiles, ...present])) {
@@ -116,8 +119,9 @@ export const historyFindings = (repo, ref, { runner = null } = {}) => {
         const profile = profileOfFile(file);
         if (profile.manifests.some((re) => re.test(file)) || /(^|\/)R__[^/]*$/.test(file))
             return true;
-        return profile.id === 'liquibase' && /\.(xml|ya?ml|json)$/i.test(file)
-            && (/(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/i.test(file) || /<include\b|^\s*-?\s*include\s*:|"include"\s*:/m.test(readAny(file)));
+        return (profile.id === 'liquibase' &&
+            /\.(xml|ya?ml|json)$/i.test(file) &&
+            (/(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/i.test(file) || /<include\b|^\s*-?\s*include\s*:|"include"\s*:/m.test(readAny(file))));
     };
     const findings = [];
     const changed = git(repo, ['diff', '--name-status', '-M', '--diff-filter=MDRT', base.mergeBase]).stdout.split('\n').filter(Boolean);
@@ -126,7 +130,13 @@ export const historyFindings = (repo, ref, { runner = null } = {}) => {
         if (!isMigrationFile(file) || mutable(file))
             continue;
         const verb = { M: 'edits', D: 'deletes', R: 'renames', T: 'changes the type of' }[status[0]] ?? 'changes';
-        findings.push({ level: ERROR, rule: 'applied-migration-changed', file, line: 1, message: `the branch ${verb} ${file}${to ? ` (to ${to})` : ''}, which exists in ${base.label} (merge-base ${base.mergeBase.slice(0, 8)}) and is assumed applied everywhere: restore it and write the correction as a new migration` });
+        findings.push({
+            level: ERROR,
+            rule: 'applied-migration-changed',
+            file,
+            line: 1,
+            message: `the branch ${verb} ${file}${to ? ` (to ${to})` : ''}, which exists in ${base.label} (merge-base ${base.mergeBase.slice(0, 8)}) and is assumed applied everywhere: restore it and write the correction as a new migration`,
+        });
     }
     const fresh = present.filter((f) => !inMergeBase.has(f) && !mutable(f));
     const freshSet = new Set(fresh);
@@ -152,13 +162,25 @@ export const historyFindings = (repo, ref, { runner = null } = {}) => {
         const last = settled.reduce((a, u) => (!a || cmp(u.seq.parts, a.seq.parts) > 0 ? u : a), null);
         for (const u of [...units.values()].filter((x) => x.fresh && x.seq !== null))
             if (last && cmp(u.seq.parts, last.seq.parts) < 0)
-                findings.push({ level, rule: 'out-of-order', file: u.file, line: 1, message: `${u.name} sorts before ${last.name}, the newest migration of ${base.label}: ${order === 'strict' ? 'runners skip or reject it on environments already past it' : 'it applies on environments already past it, but the order differs between environments'} — renumber it on top` });
+                findings.push({
+                    level,
+                    rule: 'out-of-order',
+                    file: u.file,
+                    line: 1,
+                    message: `${u.name} sorts before ${last.name}, the newest migration of ${base.label}: ${order === 'strict' ? 'runners skip or reject it on environments already past it' : 'it applies on environments already past it, but the order differs between environments'} — renumber it on top`,
+                });
         const bySeq = new Map();
         for (const u of [...units.values()].filter((x) => x.seq !== null))
             bySeq.set(u.seq.key, [...(bySeq.get(u.seq.key) ?? []), u]);
         for (const [key, same] of bySeq)
             if (same.length > 1 && same.some((u) => u.fresh))
-                findings.push({ level: ERROR, rule: 'duplicate-sequence', file: same.find((u) => u.fresh).file, line: 1, message: `sequence ${key} is used by ${same.map((u) => u.name).join(' and ')} in ${group || '.'}: renumber the branch's one` });
+                findings.push({
+                    level: ERROR,
+                    rule: 'duplicate-sequence',
+                    file: same.find((u) => u.fresh).file,
+                    line: 1,
+                    message: `sequence ${key} is used by ${same.map((u) => u.name).join(' and ')} in ${group || '.'}: renumber the branch's one`,
+                });
     }
     return { findings, fresh, base };
 };

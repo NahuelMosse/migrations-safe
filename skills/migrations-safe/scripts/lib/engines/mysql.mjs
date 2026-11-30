@@ -22,9 +22,39 @@ export const mysqlInput = (sql, { wrap, marks }) => {
 export const makeMysql = ({ kind, image }) => {
     const maria = kind === 'mariadb';
     const eng = {
-        kind, image, label: maria ? 'MariaDB' : 'MySQL', dialect: 'mysql', bin: 'mysql', password: PASSWORD, database: DATABASE, implicitCommit: true,
-        runArgs: ({ tmpfs }) => [...(tmpfs ? ['--tmpfs', '/var/lib/mysql'] : []), '-e', `${maria ? 'MARIADB' : 'MYSQL'}_ROOT_PASSWORD=${PASSWORD}`, '-e', `${maria ? 'MARIADB' : 'MYSQL'}_DATABASE=${DATABASE}`, image],
-        base: (c, extra = []) => ['exec', '-i', '-e', `MYSQL_PWD=${PASSWORD}`, c, eng.bin, '-h127.0.0.1', '-uroot', '--batch', '--raw', '--skip-column-names', '--default-character-set=utf8mb4', '-D', DATABASE, ...extra],
+        kind,
+        image,
+        label: maria ? 'MariaDB' : 'MySQL',
+        dialect: 'mysql',
+        bin: 'mysql',
+        password: PASSWORD,
+        database: DATABASE,
+        implicitCommit: true,
+        runArgs: ({ tmpfs }) => [
+            ...(tmpfs ? ['--tmpfs', '/var/lib/mysql'] : []),
+            '-e',
+            `${maria ? 'MARIADB' : 'MYSQL'}_ROOT_PASSWORD=${PASSWORD}`,
+            '-e',
+            `${maria ? 'MARIADB' : 'MYSQL'}_DATABASE=${DATABASE}`,
+            image,
+        ],
+        base: (c, extra = []) => [
+            'exec',
+            '-i',
+            '-e',
+            `MYSQL_PWD=${PASSWORD}`,
+            c,
+            eng.bin,
+            '-h127.0.0.1',
+            '-uroot',
+            '--batch',
+            '--raw',
+            '--skip-column-names',
+            '--default-character-set=utf8mb4',
+            '-D',
+            DATABASE,
+            ...extra,
+        ],
         readyArgs: (c) => eng.base(c, ['-e', 'SELECT 1']),
         scriptArgs: (c, { stopOnError }) => eng.base(c, stopOnError ? [] : ['--force']),
         scriptInput: (sql, { wrap, marks }) => mysqlInput(sql, { wrap, marks }),
@@ -32,13 +62,19 @@ export const makeMysql = ({ kind, image }) => {
         pollerArgs: (c) => eng.base(c, ['--unbuffered']),
         pollInput: () => `${maria ? pollSqlMaria : pollSqlMysql}\nSELECT '@@END';\n`,
         errorLines: (stderr) => stderr.split(/\r?\n/).filter((l) => /^ERROR \d+/.test(l)),
-        describeError: (line) => line.match(/^(ERROR \d+(?: \(\w+\))?)(?: at line (\d+))?/)?.slice(1).filter(Boolean).join(' at line ') ?? 'ERROR',
+        describeError: (line) => line
+            .match(/^(ERROR \d+(?: \(\w+\))?)(?: at line (\d+))?/)
+            ?.slice(1)
+            .filter(Boolean)
+            .join(' at line ') ?? 'ERROR',
         metaSql: `SELECT '', c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME WHERE c.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION;`,
-        tableKey: (schema, table) => table,
-        statsSql: (key, { name }, cols) => `SELECT JSON_OBJECT('t', ${myLiteral(key)}, 'n', COUNT(*)${cols.map((c, i) => {
+        tableKey: (_schema, table) => table,
+        statsSql: (key, { name }, cols) => `SELECT JSON_OBJECT('t', ${myLiteral(key)}, 'n', COUNT(*)${cols
+            .map((c, i) => {
             const v = GEOMETRY.test(c.type) ? `ST_AsText(${myQuote(c.name)})` : `CAST(${myQuote(c.name)} AS CHAR)`;
             return `, 'c${i}', COUNT(${myQuote(c.name)}), 'd${i}', COUNT(DISTINCT ${myQuote(c.name)}), 'l${i}', COALESCE(SUM(LENGTH(${v})), 0), 'lo${i}', MIN(${v}), 'hi${i}', MAX(${v})`;
-        }).join('')}) FROM ${myQuote(name)};`,
+        })
+            .join('')}) FROM ${myQuote(name)};`,
         normalizeLockTable: (t) => t,
         shell: (c) => `docker exec -it ${c} ${eng.bin} -h127.0.0.1 -uroot -p${PASSWORD} ${DATABASE}`,
         // Newer MariaDB images ship `mariadb` without the `mysql` name.
@@ -54,12 +90,15 @@ export const makeMysql = ({ kind, image }) => {
         // The metadata-lock instrument is off by default in MySQL 5.7, and MariaDB reports locks through a plugin.
         // Returns why locks cannot be read, or null.
         setup: async (c) => {
-            const sql = maria ? "INSTALL SONAME 'metadata_lock_info'" : "UPDATE performance_schema.setup_instruments SET ENABLED = 'YES', TIMED = 'YES' WHERE NAME = 'wait/lock/metadata/sql/mdl'";
+            const sql = maria
+                ? "INSTALL SONAME 'metadata_lock_info'"
+                : "UPDATE performance_schema.setup_instruments SET ENABLED = 'YES', TIMED = 'YES' WHERE NAME = 'wait/lock/metadata/sql/mdl'";
             const r = await docker(eng.base(c, ['-e', sql]));
             return r.code === 0 ? null : firstLines(r.err || r.out, 2);
         },
         probe: {
-            create: `CREATE TABLE ${PROBE_TABLE} (id int) ENGINE=InnoDB;`, drop: `DROP TABLE ${PROBE_TABLE};`,
+            create: `CREATE TABLE ${PROBE_TABLE} (id int) ENGINE=InnoDB;`,
+            drop: `DROP TABLE ${PROBE_TABLE};`,
             hold: `LOCK TABLES ${PROBE_TABLE} WRITE;\nSELECT SLEEP(3);\nUNLOCK TABLES;\n`,
         },
     };

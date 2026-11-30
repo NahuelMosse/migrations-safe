@@ -3,7 +3,10 @@
 import type { Dialect, Schema } from './types.mjs';
 import { flat, ident, name, parse, splitTopLevel } from './parse.mjs';
 
-const ALTER_RE = new RegExp(String.raw`^alter (?:online )?(?:ignore )?table (?:if exists )?(?:only )?(${ident})(?: \*)?\s+(?:(wait\s+\d+|nowait)\s+)?(.*)$`, 'is');
+const ALTER_RE = new RegExp(
+  String.raw`^alter (?:online )?(?:ignore )?table (?:if exists )?(?:only )?(${ident})(?: \*)?\s+(?:(wait\s+\d+|nowait)\s+)?(.*)$`,
+  'is',
+);
 export const CREATE_RE = new RegExp(String.raw`^create (?:temp(?:orary)? |unlogged )?table (?:if not exists )?(${ident})\s*\((.*)\)[^)]*$`, 'is');
 export const CONSTRAINT_START = /^(constraint|primary|foreign|unique|check|key|index|fulltext|spatial|like|exclude)\b/i;
 
@@ -15,7 +18,9 @@ export const parseAlter = (text: string) => {
 export const columnsOfCreate = (text: string) => {
   const m = text.match(CREATE_RE);
   if (!m) return null;
-  const cols = splitTopLevel(m[2]).filter((d) => !CONSTRAINT_START.test(d)).map((d) => name(d.match(new RegExp(`^(${ident})`))?.[1]));
+  const cols = splitTopLevel(m[2])
+    .filter((d) => !CONSTRAINT_START.test(d))
+    .map((d) => name(d.match(new RegExp(`^(${ident})`))?.[1]));
   return { table: name(m[1]), columns: new Set(cols.filter(Boolean)) };
 };
 
@@ -27,21 +32,38 @@ export const insertTargets = (text: string) => {
 
 export const applySchema = (tables: Schema, text: string) => {
   const create = columnsOfCreate(text);
-  if (create) { tables.set(create.table, create.columns); return; }
+  if (create) {
+    tables.set(create.table, create.columns);
+    return;
+  }
   const drop = text.match(new RegExp(String.raw`^drop table (?:if exists )?(${ident})`, 'i'));
-  if (drop) { tables.delete(name(drop[1])); return; }
+  if (drop) {
+    tables.delete(name(drop[1]));
+    return;
+  }
   const alter = parseAlter(text);
   if (!alter) return;
   let table = alter.table;
   for (const a of alter.actions) {
     const cols = tables.get(table);
-    let m;
+    let m: RegExpMatchArray | null;
     if ((m = a.match(new RegExp(String.raw`^rename to (${ident})`, 'i')))) {
-      if (cols) { tables.set(name(m[1]), cols); tables.delete(table); }
+      if (cols) {
+        tables.set(name(m[1]), cols);
+        tables.delete(table);
+      }
       table = name(m[1]);
-    } else if (cols && (m = a.match(new RegExp(String.raw`^add (?:column )?(?:if not exists )?(${ident})`, 'i'))) && !CONSTRAINT_START.test(a.replace(/^add /i, ''))) cols.add(name(m[1]));
+    } else if (
+      cols &&
+      (m = a.match(new RegExp(String.raw`^add (?:column )?(?:if not exists )?(${ident})`, 'i'))) &&
+      !CONSTRAINT_START.test(a.replace(/^add /i, ''))
+    )
+      cols.add(name(m[1]));
     else if (cols && (m = a.match(new RegExp(String.raw`^drop column (?:if exists )?(${ident})`, 'i')))) cols.delete(name(m[1]));
-    else if (cols && (m = a.match(new RegExp(String.raw`^rename (?:column )?(${ident}) to (${ident})`, 'i')))) { cols.delete(name(m[1])); cols.add(name(m[2])); }
+    else if (cols && (m = a.match(new RegExp(String.raw`^rename (?:column )?(${ident}) to (${ident})`, 'i')))) {
+      cols.delete(name(m[1]));
+      cols.add(name(m[2]));
+    }
   }
 };
 

@@ -14,7 +14,10 @@ export const REHEARSE_ANY = join(SKILL, 'scripts', 'rehearse.mjs');
 export const FIXTURES = join(ROOT, 'test', 'fixtures');
 
 // Rule ids found in `sql`, sorted; ctx as for lintSql, with `runner` as a shortcut for a profile.
-export const ids = (sql, ctx = {}) => lintSql(sql, { ...ctx, profile: ctx.runner ? profileOf(ctx.runner) : ctx.profile }).findings.map((f) => f.rule).sort();
+export const ids = (sql, ctx = {}) =>
+  lintSql(sql, { ...ctx, profile: ctx.runner ? profileOf(ctx.runner) : ctx.profile })
+    .findings.map((f) => f.rule)
+    .sort();
 export const findings = (sql, ctx = {}) => lintSql(sql, { ...ctx, profile: ctx.runner ? profileOf(ctx.runner) : ctx.profile }).findings;
 
 export const node = (script, args, { input, cwd } = {}) => {
@@ -38,9 +41,19 @@ export const put = (root, rel, content = '') => {
   return file;
 };
 
-const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_NOSYSTEM: '1' };
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 't',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
 export const git = (cwd, ...args) => {
-  const r = spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+  const r = spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...GIT_ENV },
+  });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
   return r.stdout.trim();
 };
@@ -54,4 +67,7 @@ export const makeRepo = (t, files) => {
   git(dir, 'commit', '-q', '-m', 'main');
   return dir;
 };
-export const commitAll = (dir, message = 'change') => { git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', message); };
+export const commitAll = (dir, message = 'change') => {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', message);
+};

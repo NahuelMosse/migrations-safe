@@ -48,11 +48,14 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
     "test": "node --env-file=test/fast.env --test --test-force-exit \"test/*.test.mjs\"",
     "test:docker": "node --test --test-force-exit test/rehearse-docker.test.mjs",
     "fixtures": "node skills/migrations-safe/scripts/migration-lint.mjs test/fixtures/good --strict"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "22.20.7",
     "typescript": "7.0.2"
   }

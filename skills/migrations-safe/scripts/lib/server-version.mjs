@@ -9,7 +9,12 @@ export const DEFAULT_SERVER_VERSION = { mysql: DEFAULT_MYSQL_VERSION, mssql: '20
 export const EDITIONS = { mssql: ['standard', 'enterprise', 'azure'], oracle: ['se2', 'ee'] };
 // A compose file that runs Developer does not prove production is Enterprise: the conservative edition is the default.
 export const DEFAULT_EDITION = { mssql: 'standard', oracle: 'se2' };
-const EXAMPLES = { mysql: '8.0, 8.0.28, 8.4, 5.7, mariadb-10.6', mssql: '2016, 2019, 2022, 2025', oracle: '11.2, 12.1, 19, 23', db2: '10.5, 11.1, 11.5' };
+const EXAMPLES = {
+    mysql: '8.0, 8.0.28, 8.4, 5.7, mariadb-10.6',
+    mssql: '2016, 2019, 2022, 2025',
+    oracle: '11.2, 12.1, 19, 23',
+    db2: '10.5, 11.1, 11.5',
+};
 const DISPLAY = { mysql: 'MySQL', mssql: 'SQL Server', oracle: 'Oracle', db2: 'Db2' };
 const MSSQL_BY_MAJOR = { 11: 2012, 12: 2014, 13: 2016, 14: 2017, 15: 2019, 16: 2022, 17: 2025 };
 const make = (dialect, major, minor, patch, name) => {
@@ -21,7 +26,9 @@ export const parseServerVersion = (dialect, text) => {
         const v = parseMysqlVersion(text);
         return v && { ...v, dialect };
     }
-    const t = String(text ?? '').trim().toLowerCase();
+    const t = String(text ?? '')
+        .trim()
+        .toLowerCase();
     if (dialect === 'mssql') {
         const m = t.match(/^(?:sql\s*server[-: ]?)?(?:(\d{4})|(\d{2})(?:\.\d+)*)(?![\d])/);
         const year = m && (m[1] ? Number(m[1]) : MSSQL_BY_MAJOR[Number(m[2])]);
@@ -63,18 +70,22 @@ export const versionAtLeast = (v, major, minor = 0, patch = 0) => {
     return (v.patch ?? Infinity) >= patch;
 };
 // ── Where a project declares its server version ────────────────────────────────────────────────────────
-const read = (p) => { try {
-    return readFileSync(p, 'utf8');
-}
-catch {
-    return '';
-} };
-const readdirSafe = (dir) => { try {
-    return readdirSync(dir);
-}
-catch {
-    return null;
-} };
+const read = (p) => {
+    try {
+        return readFileSync(p, 'utf8');
+    }
+    catch {
+        return '';
+    }
+};
+const readdirSafe = (dir) => {
+    try {
+        return readdirSync(dir);
+    }
+    catch {
+        return null;
+    }
+};
 const COMPOSE = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml', 'docker-compose.override.yml'];
 // image reference -> version text, per dialect
 const IMAGE = {
@@ -91,9 +102,13 @@ const fromText = (dialect, text) => {
     return [...text.matchAll(IMAGE[dialect])].map((m) => m[1]);
 };
 const order = (v) => [v.major, v.minor ?? Infinity, v.patch ?? Infinity];
-const older = (a, b) => { const [x, y] = [order(a), order(b)]; for (let i = 0; i < 3; i++)
-    if (x[i] !== y[i])
-        return x[i] < y[i]; return false; };
+const older = (a, b) => {
+    const [x, y] = [order(a), order(b)];
+    for (let i = 0; i < 3; i++)
+        if (x[i] !== y[i])
+            return x[i] < y[i];
+    return false;
+};
 // The server version declared next to the migrations: a compose file or CI workflow image, or .tool-versions
 // (MySQL). Returns { version, evidence, conflict } where `conflict` lists the labels when the declarations
 // disagree (the oldest is then used, because the rules must hold on every declared server).

@@ -22,14 +22,40 @@ export const makeMssql = ({ kind, image, tag }, { edition = 'standard' } = {}) =
     const enterprise = edition === 'enterprise';
     const pid = enterprise ? 'Developer' : year >= 2025 ? 'StandardDeveloper' : 'Express';
     const eng = {
-        kind, image, label: 'SQL Server', dialect: 'mssql', password: PASSWORD, database: DATABASE, implicitCommit: false,
+        kind,
+        image,
+        label: 'SQL Server',
+        dialect: 'mssql',
+        password: PASSWORD,
+        database: DATABASE,
+        implicitCommit: false,
         sqlcmd: SQLCMD[0],
         // the container needs O_DIRECT, which a tmpfs does not offer: data stays on the container's disk
         runArgs: () => ['-e', 'ACCEPT_EULA=Y', '-e', `MSSQL_SA_PASSWORD=${PASSWORD}`, '-e', `MSSQL_PID=${pid}`, image],
         // 127.0.0.1, not localhost: a container with no network has no IPv6 loopback and sqlcmd tries ::1 first.
         // -y 0 prints values at full width, unpadded and without headers (it cannot be combined with -h or -W).
-        base: (c, { app, db = DATABASE, extra = [] } = {}) => ['exec', '-i', '-e', `SQLCMDPASSWORD=${PASSWORD}`, c, eng.sqlcmd, '-S', '127.0.0.1', '-U', 'sa',
-            ...(eng.sqlcmd.includes('tools18') ? ['-C'] : []), '-d', db, '-s', '\t', '-y', '0', '-r0', ...(app ? ['-H', app] : []), ...extra],
+        base: (c, { app, db = DATABASE, extra = [] } = {}) => [
+            'exec',
+            '-i',
+            '-e',
+            `SQLCMDPASSWORD=${PASSWORD}`,
+            c,
+            eng.sqlcmd,
+            '-S',
+            '127.0.0.1',
+            '-U',
+            'sa',
+            ...(eng.sqlcmd.includes('tools18') ? ['-C'] : []),
+            '-d',
+            db,
+            '-s',
+            '\t',
+            '-y',
+            '0',
+            '-r0',
+            ...(app ? ['-H', app] : []),
+            ...extra,
+        ],
         detect: async (c) => {
             if (eng.found)
                 return;
@@ -50,7 +76,9 @@ export const makeMssql = ({ kind, image, tag }, { edition = 'standard' } = {}) =
             const running = r.out.trim().split(/\r?\n/)[0]?.trim() ?? '';
             const ok = enterprise ? /^(Developer|Enterprise)/i.test(running) : /^(Express|Standard)/i.test(running);
             return {
-                error: ok ? null : `--edition ${edition} asked for ${enterprise ? 'Developer (Enterprise features)' : 'a non-Enterprise edition'} but the server reports "${running.slice(0, 60)}"`,
+                error: ok
+                    ? null
+                    : `--edition ${edition} asked for ${enterprise ? 'Developer (Enterprise features)' : 'a non-Enterprise edition'} but the server reports "${running.slice(0, 60)}"`,
                 note: `edition: ${running} (MSSQL_PID=${pid} for --edition ${edition})`,
             };
         },
@@ -76,7 +104,11 @@ export const makeMssql = ({ kind, image, tag }, { edition = 'standard' } = {}) =
         metaSql: go(`SELECT SCHEMA_NAME(t.schema_id), t.name, c.name, ty.name + CASE WHEN ty.name IN ('varchar', 'nvarchar', 'char', 'nchar', 'varbinary', 'binary') THEN '(' + CASE WHEN c.max_length = -1 THEN 'max' ELSE CAST(CASE WHEN ty.name LIKE 'n%' THEN c.max_length / 2 ELSE c.max_length END AS varchar(10)) END + ')' WHEN ty.name IN ('decimal', 'numeric') THEN '(' + CAST(c.precision AS varchar(5)) + ',' + CAST(c.scale AS varchar(5)) + ')' ELSE '' END FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id JOIN sys.types ty ON ty.user_type_id = c.user_type_id WHERE t.is_ms_shipped = 0 ORDER BY SCHEMA_NAME(t.schema_id), t.name, c.column_id;`),
         tableKey: (schema, table) => (schema === 'dbo' ? table : `${schema}.${table}`),
         statsSql: (key, { schema, name }, cols) => {
-            const v = (c) => (BINARY.test(c.type) ? `CONVERT(varchar(max), ${quote(c.name)}, 1)` : /^(?:geometry|geography|hierarchyid)\b/i.test(c.type) ? `${quote(c.name)}.ToString()` : `CAST(${quote(c.name)} AS nvarchar(max))`);
+            const v = (c) => BINARY.test(c.type)
+                ? `CONVERT(varchar(max), ${quote(c.name)}, 1)`
+                : /^(?:geometry|geography|hierarchyid)\b/i.test(c.type)
+                    ? `${quote(c.name)}.ToString()`
+                    : `CAST(${quote(c.name)} AS nvarchar(max))`;
             return `SELECT (SELECT ${literal(key)} AS t, COUNT_BIG(*) AS n${cols.map((c, i) => `, COUNT(${quote(c.name)}) AS c${i}, COUNT(DISTINCT ${v(c)}) AS d${i}, ISNULL(SUM(CAST(LEN(${v(c)}) AS bigint)), 0) AS l${i}, MIN(${v(c)}) AS lo${i}, MAX(${v(c)}) AS hi${i}`).join('')} FROM ${quote(schema)}.${quote(name)} FOR JSON PATH, WITHOUT_ARRAY_WRAPPER);`;
         },
         normalizeLockTable: (t) => t.replace(/^dbo\./i, ''),

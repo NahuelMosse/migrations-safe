@@ -15,8 +15,13 @@ const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const tempDir = () => mkdtempSync(join(tmpdir(), 'msafe-pkg-'));
 
 // npm is a .cmd shim on Windows, which only runs through a shell; every argument passed here is a plain word or a path without spaces.
-const npm = (args, cwd) => run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 16 * 1024 * 1024 });
-const node = (args, cwd) => run(process.execPath, args, { cwd, encoding: 'utf8' }).then((r) => ({ code: 0, ...r }), (e) => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }));
+const npm = (args, cwd) =>
+  run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 16 * 1024 * 1024 });
+const node = (args, cwd) =>
+  run(process.execPath, args, { cwd, encoding: 'utf8' }).then(
+    (r) => ({ code: 0, ...r }),
+    (e) => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }),
+  );
 
 test('package.json is publishable and its version matches the plugin manifest', () => {
   const pkg = json('package.json');
@@ -58,11 +63,14 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   const bad = await node([entry, 'lint', join(FIXTURES, 'bad', 'postgres')], project);
   assert.equal(bad.code, 1, bad.stdout + bad.stderr);
 
-  const rehearsal = await node([entry, 'rehearse',join(FIXTURES, 'seed-sqlite.sql'), join(FIXTURES, 'good', 'sqlite', '0007_tasks_due.sql')], project);
+  const rehearsal = await node([entry, 'rehearse', join(FIXTURES, 'seed-sqlite.sql'), join(FIXTURES, 'good', 'sqlite', '0007_tasks_due.sql')], project);
   assert.equal(rehearsal.code, 0, rehearsal.stdout + rehearsal.stderr);
 });
 
-const sourceFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : []);
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
+  );
 
 test('the skill directory alone is self-contained: it runs and every import stays inside it', async () => {
   const copy = join(tempDir(), 'migrations-safe');
@@ -77,7 +85,9 @@ test('the skill directory alone is self-contained: it runs and every import stay
   let checked = 0;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm)) {
+    for (const m of text.matchAll(
+      /^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm,
+    )) {
       const spec = m[2] ?? m[4] ?? m[6];
       checked++;
       if (spec.startsWith('node:')) continue;

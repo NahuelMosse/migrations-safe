@@ -12,7 +12,11 @@ import type { Dialect } from './types.mjs';
 export class RehearsalUsageError extends Error {}
 
 // What a caught value may carry (Node errno errors have a code).
-export interface ErrorLike { code?: string; message?: string; stack?: string }
+export interface ErrorLike {
+  code?: string;
+  message?: string;
+  stack?: string;
+}
 export type Print = (line: string) => void;
 
 export interface RehearseOptions {
@@ -32,9 +36,17 @@ export interface RehearseOptions {
   startupTimeoutMs?: number;
 }
 
-export interface ColumnInfo { type: string; notnull: boolean; nonNull: number; fingerprint: string }
-export interface TableSnapshot { rows: number; columns: Map<string, ColumnInfo> }
-export type Snapshot = Map<string, TableSnapshot>
+export interface ColumnInfo {
+  type: string;
+  notnull: boolean;
+  nonNull: number;
+  fingerprint: string;
+}
+export interface TableSnapshot {
+  rows: number;
+  columns: Map<string, ColumnInfo>;
+}
+export type Snapshot = Map<string, TableSnapshot>;
 
 const MIN_NODE = [22, 13];
 const q = (id: string) => `"${id.replaceAll('"', '""')}"`;
@@ -55,20 +67,34 @@ const snapshot = (db: SqliteDatabase): Snapshot => {
     const cols = db.prepare(`PRAGMA table_info(${q(name)})`).all() as { name: string; type: string; notnull: number }[];
     // A column's fingerprint (distinct values, total text length, smallest and largest value) tells a renamed
     // column, whose values survive, from a dropped one and a new one that merely has as many non-NULL values.
-    const per = (c: { name: string }, i: number) => `, count(${q(c.name)}) AS c${i}, count(DISTINCT ${q(c.name)}) AS d${i}, total(length(quote(${q(c.name)}))) AS l${i}, min(quote(${q(c.name)})) AS lo${i}, max(quote(${q(c.name)})) AS hi${i}`;
+    const per = (c: { name: string }, i: number) =>
+      `, count(${q(c.name)}) AS c${i}, count(DISTINCT ${q(c.name)}) AS d${i}, total(length(quote(${q(c.name)}))) AS l${i}, min(quote(${q(c.name)})) AS lo${i}, max(quote(${q(c.name)})) AS hi${i}`;
     const counts = cols.length ? db.prepare(`SELECT count(*) AS n${cols.map(per).join('')} FROM ${q(name)}`).get()! : { n: 0 };
     tables.set(name, {
       rows: Number(counts.n),
-      columns: new Map(cols.map((c, i) => [c.name, {
-        type: c.type, notnull: c.notnull === 1, nonNull: Number(counts[`c${i}`]),
-        fingerprint: [counts[`d${i}`], counts[`l${i}`], counts[`lo${i}`], counts[`hi${i}`]].join('|'),
-      }])),
+      columns: new Map(
+        cols.map((c, i) => [
+          c.name,
+          {
+            type: c.type,
+            notnull: c.notnull === 1,
+            nonNull: Number(counts[`c${i}`]),
+            fingerprint: [counts[`d${i}`], counts[`l${i}`], counts[`lo${i}`], counts[`hi${i}`]].join('|'),
+          },
+        ]),
+      ),
     });
   }
   return tables;
 };
 
-const orphanKeys = (db: SqliteDatabase) => new Set(db.prepare('PRAGMA foreign_key_check').all().map((r: Record<string, unknown>) => `${r.table}|${r.rowid}|${r.parent}|${r.fkid}`));
+const orphanKeys = (db: SqliteDatabase) =>
+  new Set(
+    db
+      .prepare('PRAGMA foreign_key_check')
+      .all()
+      .map((r: Record<string, unknown>) => `${r.table}|${r.rowid}|${r.parent}|${r.fkid}`),
+  );
 
 // What changed between two snapshots: lines to print, and the losses among them.
 export const diff = (before: Snapshot, after: Snapshot, kind: string, allowLoss: Set<string>) => {
@@ -87,11 +113,16 @@ export const diff = (before: Snapshot, after: Snapshot, kind: string, allowLoss:
     const added = [...a.columns].filter(([c]) => !b.columns.has(c));
     const paired = new Map<string, string>();
     for (const [c, info] of removed) {
-      const twin = added.find(([n, x]) => x.nonNull === info.nonNull && x.fingerprint === info.fingerprint && info.nonNull > 0 && ![...paired.values()].includes(n));
+      const twin = added.find(
+        ([n, x]) => x.nonNull === info.nonNull && x.fingerprint === info.fingerprint && info.nonNull > 0 && ![...paired.values()].includes(n),
+      );
       if (twin) paired.set(c, twin[0]);
     }
     for (const [c, info] of removed) {
-      if (paired.has(c)) { notes.push(`${c} renamed to ${paired.get(c)}?`); continue; }
+      if (paired.has(c)) {
+        notes.push(`${c} renamed to ${paired.get(c)}?`);
+        continue;
+      }
       notes.push(`-${c}${info.nonNull ? ` (${info.nonNull} non-NULL)` : ''}`);
       if (info.nonNull > 0 && kind === 'up' && !allowed(t, c)) lost.push(`${t}.${c} dropped with ${info.nonNull} non-NULL value(s)`);
     }
@@ -115,7 +146,12 @@ export const diff = (before: Snapshot, after: Snapshot, kind: string, allowLoss:
 export const partFor = (file: string, kind: string, dialect: Dialect = 'sqlite') => {
   const parsed = parse(decodeSql(readFileSync(file)), { dialect });
   if (kind === 'up') return { sql: parsed.upSql, markers: parsed.markers, statements: parsed.statements.length };
-  return { sql: parsed.hasDownSection ? parsed.downSql : parsed.upSql, markers: parsed.markers, statements: parsed.statements.length, hasDown: parsed.hasDownSection };
+  return {
+    sql: parsed.hasDownSection ? parsed.downSql : parsed.upSql,
+    markers: parsed.markers,
+    statements: parsed.statements.length,
+    hasDown: parsed.hasDownSection,
+  };
 };
 
 // opts: { source, ups, downs (array of files, 'sections' for the down sections of the ups, or null),
@@ -126,10 +162,13 @@ export const rehearse = async (opts: RehearseOptions, print: Print): Promise<num
   if (opts.runner && !RUNNER_IDS.includes(opts.runner)) throw new RehearsalUsageError(`unknown runner ${opts.runner}`);
   for (const f of [source, ...ups, ...(Array.isArray(downs) ? downs : [])]) if (!existsSync(f)) throw new RehearsalUsageError(`${f} does not exist`);
   const downFiles = downs === 'sections' ? ups : downs;
-  if (downs === 'sections') for (const f of ups) if (!partFor(f, 'down').hasDown) throw new RehearsalUsageError(`${f} has no down section: pass the down files after --down`);
+  if (downs === 'sections')
+    for (const f of ups) if (!partFor(f, 'down').hasDown) throw new RehearsalUsageError(`${f} has no down section: pass the down files after --down`);
   const DatabaseSync = await loadSqlite();
 
-  const detected = opts.runner ? { id: opts.runner, evidence: '--runner' } : detectRunner(ups[0], { markers: partFor(ups[0], 'up').markers, fileName: ups[0].split(/[\\/]/).at(-1) });
+  const detected = opts.runner
+    ? { id: opts.runner, evidence: '--runner' }
+    : detectRunner(ups[0], { markers: partFor(ups[0], 'up').markers, fileName: ups[0].split(/[\\/]/).at(-1) });
   const profile = profileOf(detected.id);
   const foreignKeys = opts.foreignKeys ?? profile.foreignKeys;
   const allowLoss = new Set(opts.allowLoss ?? []);
@@ -144,7 +183,11 @@ export const rehearse = async (opts: RehearseOptions, print: Print): Promise<num
       db.exec(decodeSql(readFileSync(source)));
     } else {
       const src = new DatabaseSync(source, { readOnly: true });
-      try { src.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`); } finally { src.close(); }
+      try {
+        src.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`);
+      } finally {
+        src.close();
+      }
       db = new DatabaseSync(copy);
     }
     print(`runner: ${profile.label} (${detected.evidence}) · foreign_keys=${foreignKeys}`);
@@ -161,7 +204,13 @@ export const rehearse = async (opts: RehearseOptions, print: Print): Promise<num
         db!.exec(part.sql);
         if (wrap) db!.exec('COMMIT');
       } catch (e) {
-        if (wrap || db!.isTransaction) { try { db!.exec('ROLLBACK'); } catch { /* the failure already closed the transaction */ } }
+        if (wrap || db!.isTransaction) {
+          try {
+            db!.exec('ROLLBACK');
+          } catch {
+            /* the failure already closed the transaction */
+          }
+        }
         failed++;
         print(`FAILED  ${kind.padEnd(4)} ${file}: ${(e as ErrorLike).message}`);
         return false;
@@ -176,20 +225,31 @@ export const rehearse = async (opts: RehearseOptions, print: Print): Promise<num
       print(`${bad ? 'LOST   ' : 'ran    '} ${kind.padEnd(4)} ${file} in ${ms} ms`);
       lines.forEach((l) => print(`          ${l}`));
       lost.forEach((l) => print(`          lost: ${l}`));
-      if (fresh.length) print(`          new orphan foreign key row(s): ${fresh.length}, first in ${fresh[0].split('|')[0]} (rows that were already orphans are not counted)`);
+      if (fresh.length)
+        print(`          new orphan foreign key row(s): ${fresh.length}, first in ${fresh[0].split('|')[0]} (rows that were already orphans are not counted)`);
       return true;
     };
 
     let stopped: string | null = null;
-    for (const f of ups) if (!apply(f, 'up')) { stopped = f; break; }
+    for (const f of ups)
+      if (!apply(f, 'up')) {
+        stopped = f;
+        break;
+      }
     if (stopped) {
       ups.slice(ups.indexOf(stopped) + 1).forEach((f) => print(`SKIPPED up   ${f}: an earlier migration failed`));
     } else if (downFiles) {
-      for (const f of [...downFiles].reverse()) if (!apply(f, 'down')) { stopped = f; break; }
+      for (const f of [...downFiles].reverse())
+        if (!apply(f, 'down')) {
+          stopped = f;
+          break;
+        }
       if (!stopped) for (const f of ups) if (!apply(f, 'up')) break;
     }
     const nDown = downFiles ? downFiles.length : 0;
-    print(`${ups.length} up(s)${nDown ? `, ${nDown} down(s)` : ''} on a copy of ${source}: ${failed ? `${failed} problem(s)${stopped ? `, stopped at ${stopped}` : ''}` : 'all ran, no rows or values lost, no new orphans'}`);
+    print(
+      `${ups.length} up(s)${nDown ? `, ${nDown} down(s)` : ''} on a copy of ${source}: ${failed ? `${failed} problem(s)${stopped ? `, stopped at ${stopped}` : ''}` : 'all ran, no rows or values lost, no new orphans'}`,
+    );
     return failed ? 1 : 0;
   } finally {
     db?.close();

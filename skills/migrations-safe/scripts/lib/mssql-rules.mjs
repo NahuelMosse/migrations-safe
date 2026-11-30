@@ -34,9 +34,11 @@ export const mssqlAlterRules = ({ add, table, actions, version, edition, defs = 
             // a longer varchar/nvarchar/varbinary with the same nullability and collation only changes metadata
             if (prev && !problem)
                 continue;
-            const why = !next ? '' : prev
-                ? ` Not a metadata-only change here: ${problem}.`
-                : ` The previous definition of ${next.column} is unknown (no CREATE TABLE, ADD or ALTER COLUMN for it in this file, the earlier migrations or --schema), so a widening that only changes metadata cannot be told apart from a rewrite: pass the earlier SQL with --schema to let the linter check.`;
+            const why = !next
+                ? ''
+                : prev
+                    ? ` Not a metadata-only change here: ${problem}.`
+                    : ` The previous definition of ${next.column} is unknown (no CREATE TABLE, ADD or ALTER COLUMN for it in this file, the earlier migrations or --schema), so a widening that only changes metadata cannot be told apart from a rewrite: pass the earlier SQL with --schema to let the linter check.`;
             if (!online || !versionAtLeast(version, ONLINE_ALTER_COLUMN_YEAR))
                 add('mssql-alter-column', `ALTER COLUMN on ${table} without WITH (ONLINE = ON) ${versionAtLeast(version, ONLINE_ALTER_COLUMN_YEAR) ? '' : `(it does not exist before SQL Server ${ONLINE_ALTER_COLUMN_YEAR}; ${version.label} given) `}can rewrite the column under a schema modification lock (Sch-M) that blocks all access for the whole operation: widening a varchar/nvarchar/varbinary keeps it a metadata change, anything else (type, nullability, collation, narrowing) is size-of-data — new column, backfill, switch, drop later; or ${enterprise ? 'add WITH (ONLINE = ON)' : 'a maintenance window (this edition has no ONLINE)'}.${why}`);
             else if (enterprise)

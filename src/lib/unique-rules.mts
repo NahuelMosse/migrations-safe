@@ -7,7 +7,10 @@ import { CONSTRAINT_START, CREATE_RE, parseAlter } from './schema.mjs';
 
 const NOT_NULL = /\bnot null\b|\bprimary key\b|\b(?:big|small)?serial\b|\bidentity\b/i;
 const NULLS_NOT_DISTINCT = /\bnulls not distinct\b/i;
-const UNIQUE_INDEX = new RegExp(String.raw`^create unique (?:(?:non)?clustered )?index (?:concurrently )?(?:if not exists )?(?:${ident} )?on (?:only )?(${ident})\s*(?:using \w+\s*)?\(`, 'i');
+const UNIQUE_INDEX = new RegExp(
+  String.raw`^create unique (?:(?:non)?clustered )?index (?:concurrently )?(?:if not exists )?(?:${ident} )?on (?:only )?(${ident})\s*(?:using \w+\s*)?\(`,
+  'i',
+);
 const KEY_PART = new RegExp(String.raw`^(${ident})(?:\s*\(\d+\))?(?: collate \S+)?(?: (?:asc|desc))?(?: nulls (?:first|last))?$`, 'i');
 
 // The text inside the parenthesis that opens at `open`, and what follows it.
@@ -21,15 +24,24 @@ const enclosed = (text: string, open: number) => {
 };
 
 // Plain column names of a key list; an expression part is left out, since its nullability is not declared.
-const keyColumns = (list: string) => splitTopLevel(list).map((p) => p.match(KEY_PART)?.[1]).filter(Boolean).map(name);
+const keyColumns = (list: string) =>
+  splitTopLevel(list)
+    .map((p) => p.match(KEY_PART)?.[1])
+    .filter(Boolean)
+    .map(name);
 
 const keyList = (element: string, keyword: RegExp) => {
   const at = element.search(keyword);
   const open = at === -1 ? -1 : element.indexOf('(', at);
-  return open === -1 ? null : enclosed(element, open)?.inside ?? null;
+  return open === -1 ? null : (enclosed(element, open)?.inside ?? null);
 };
 
-interface UniqueKey { k: number; table: string; cols: string[]; what: string }
+interface UniqueKey {
+  k: number;
+  table: string;
+  cols: string[];
+  what: string;
+}
 
 // `add` reports a finding for statement `k`.
 export interface UniqueOptions {
@@ -40,7 +52,10 @@ export interface UniqueOptions {
 export const uniqueOnNullable = ({ texts, add }: UniqueOptions) => {
   const nullable = new Map<string, Map<string, boolean>>();
   const keys: UniqueKey[] = [];
-  const columns = (table: string) => { if (!nullable.has(table)) nullable.set(table, new Map()); return nullable.get(table)!; };
+  const columns = (table: string) => {
+    if (!nullable.has(table)) nullable.set(table, new Map());
+    return nullable.get(table)!;
+  };
   const define = (k: number, table: string, def: string) => {
     const col = def.match(new RegExp(`^(${ident})\\s+\\S`))?.[1];
     if (!col) return;
@@ -85,7 +100,7 @@ export const uniqueOnNullable = ({ texts, add }: UniqueOptions) => {
     if (!alter) return;
     const { table } = alter;
     for (const a of alter.actions) {
-      let m;
+      let m: RegExpMatchArray | null;
       if ((m = a.match(/^add (?:column )?(?:if not exists )?(.*)$/is))) {
         if (CONSTRAINT_START.test(m[1])) element(k, table, m[1]);
         else {
@@ -103,7 +118,10 @@ export const uniqueOnNullable = ({ texts, add }: UniqueOptions) => {
         columns(table).delete(name(m[1]));
       } else if ((m = a.match(new RegExp(String.raw`^rename (?:column )?(${ident}) to (${ident})`, 'i')))) {
         const cols = columns(table);
-        if (cols.has(name(m[1]))) { cols.set(name(m[2]), cols.get(name(m[1]))!); cols.delete(name(m[1])); }
+        if (cols.has(name(m[1]))) {
+          cols.set(name(m[2]), cols.get(name(m[1]))!);
+          cols.delete(name(m[1]));
+        }
       }
     }
   });
@@ -111,6 +129,10 @@ export const uniqueOnNullable = ({ texts, add }: UniqueOptions) => {
   for (const key of keys) {
     const open = key.cols.filter((c) => nullable.get(key.table)?.get(c) === true);
     if (!open.length) continue;
-    add(key.k, 'unique-on-nullable', `${key.what} on ${key.table} does not stop duplicates when ${open.join(' or ')} is NULL: NULLs are distinct for uniqueness, so any number of rows with NULL there pass it — make ${open.length > 1 ? 'the columns' : 'the column'} NOT NULL, use NULLS NOT DISTINCT (PostgreSQL 15+), store a sentinel value instead of NULL, or allow this finding when repeated NULLs are intended for an optional value`);
+    add(
+      key.k,
+      'unique-on-nullable',
+      `${key.what} on ${key.table} does not stop duplicates when ${open.join(' or ')} is NULL: NULLs are distinct for uniqueness, so any number of rows with NULL there pass it — make ${open.length > 1 ? 'the columns' : 'the column'} NOT NULL, use NULLS NOT DISTINCT (PostgreSQL 15+), store a sentinel value instead of NULL, or allow this finding when repeated NULLs are intended for an optional value`,
+    );
   }
 };

@@ -38,11 +38,12 @@ test('the single run line invokes the packaged bin with the lint command, from t
 
 // What the run line does at run time: the bin takes MSAFE_ARGS, splits it and runs lint; nothing in it is expanded.
 const BIN = join(ROOT, ...pkg.bin['migrations-safe'].split('/'));
-const viaEnv = (value, cwd) => spawnSync(process.execPath, [BIN, 'lint', '--args-from-env', 'MSAFE_ARGS'], { cwd, encoding: 'utf8', env: { ...process.env, MSAFE_ARGS: value } });
+const viaEnv = (value, cwd) =>
+  spawnSync(process.execPath, [BIN, 'lint', '--args-from-env', 'MSAFE_ARGS'], { cwd, encoding: 'utf8', env: { ...process.env, MSAFE_ARGS: value } });
 
 test('splitArgs reads shell quoting and expands nothing', () => {
   assert.deepEqual(splitArgs('--history --base origin/main  --format github'), ['--history', '--base', 'origin/main', '--format', 'github']);
-  assert.deepEqual(splitArgs(`a 'b c' "d e" f\\ g ''`),['a', 'b c', 'd e', 'f g', '']);
+  assert.deepEqual(splitArgs(`a 'b c' "d e" f\\ g ''`), ['a', 'b c', 'd e', 'f g', '']);
   assert.deepEqual(splitArgs('$(touch pwned); `id` $HOME | * && x'), ['$(touch', 'pwned);', '`id`', '$HOME', '|', '*', '&&', 'x']);
   assert.deepEqual(splitArgs('"say \\"hi\\" \\\\ $(x)"'), ['say "hi" \\ $(x)']);
   assert.deepEqual(splitArgs(''), []);

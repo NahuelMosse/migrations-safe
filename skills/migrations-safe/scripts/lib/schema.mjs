@@ -10,7 +10,9 @@ export const columnsOfCreate = (text) => {
     const m = text.match(CREATE_RE);
     if (!m)
         return null;
-    const cols = splitTopLevel(m[2]).filter((d) => !CONSTRAINT_START.test(d)).map((d) => name(d.match(new RegExp(`^(${ident})`))?.[1]));
+    const cols = splitTopLevel(m[2])
+        .filter((d) => !CONSTRAINT_START.test(d))
+        .map((d) => name(d.match(new RegExp(`^(${ident})`))?.[1]));
     return { table: name(m[1]), columns: new Set(cols.filter(Boolean)) };
 };
 // The column names of the new table that an `INSERT INTO t (a, b) SELECT ...` fills, when it lists them.
@@ -43,7 +45,9 @@ export const applySchema = (tables, text) => {
             }
             table = name(m[1]);
         }
-        else if (cols && (m = a.match(new RegExp(String.raw `^add (?:column )?(?:if not exists )?(${ident})`, 'i'))) && !CONSTRAINT_START.test(a.replace(/^add /i, '')))
+        else if (cols &&
+            (m = a.match(new RegExp(String.raw `^add (?:column )?(?:if not exists )?(${ident})`, 'i'))) &&
+            !CONSTRAINT_START.test(a.replace(/^add /i, '')))
             cols.add(name(m[1]));
         else if (cols && (m = a.match(new RegExp(String.raw `^drop column (?:if exists )?(${ident})`, 'i'))))
             cols.delete(name(m[1]));

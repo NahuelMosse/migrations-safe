@@ -16,7 +16,7 @@ export interface BootIdIo {
     readText?: (path: string) => string;
     run?: (cmd: string, args: string[]) => unknown;
 }
-export declare const bootIdOf: (platform: string, { readText, run }?: BootIdIo) => string;
+export declare const bootIdOf: (platform: string, { readText, run, }?: BootIdIo) => string;
 export declare const ownerOf: (host: string, platform: string, distro: string | undefined, boot?: string) => string;
 export declare const OWNER: string;
 export interface PollSample {

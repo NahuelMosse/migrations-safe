@@ -13,12 +13,35 @@ import { detectRunner, profileOf, runnerFromMarkers, runnerFromName } from './ru
 import type { DetectedRunner, Profile } from './runners.mjs';
 import type { Level } from './types.mjs';
 
-export interface HistoryFinding { level: Level; rule: string; file: string; line: number; message: string }
-export interface HistoryBase { tip: string; mergeBase: string; label: string }
-export interface HistoryResult { findings: HistoryFinding[]; fresh: string[]; base: HistoryBase }
-interface Sequence { parts: bigint[]; key: string }
+export interface HistoryFinding {
+  level: Level;
+  rule: string;
+  file: string;
+  line: number;
+  message: string;
+}
+export interface HistoryBase {
+  tip: string;
+  mergeBase: string;
+  label: string;
+}
+export interface HistoryResult {
+  findings: HistoryFinding[];
+  fresh: string[];
+  base: HistoryBase;
+}
+interface Sequence {
+  parts: bigint[];
+  key: string;
+}
 type SeqUnit = Unit & { seq: Sequence };
-interface Unit { group: string; name: string; file: string; fresh: boolean; seq: Sequence | null }
+interface Unit {
+  group: string;
+  name: string;
+  file: string;
+  fresh: boolean;
+  seq: Sequence | null;
+}
 
 const MIGRATION_DIR = /(^|\/)(migrations?|db\/migrate|alembic\/versions|db\/changelogs?|db\/changesets?|drizzle)\//i;
 const FLYWAY_NAME = /^(?:V|U)\d+(?:[._]\d+)*__.+\.sql$|^R__.+\.sql$/i;
@@ -40,7 +63,9 @@ export const isMigrationFile = (file: string) => MIGRATION_EXT.test(file) && (MI
 const resolveBase = (repo: string, ref: string | undefined): HistoryBase => {
   if (git(repo, ['rev-parse', '--git-dir']).status !== 0) throw new HistoryError(`${repo} is not a git repository`);
   if (git(repo, ['rev-parse', '--is-shallow-repository']).stdout.trim() === 'true')
-    throw new HistoryError('this is a shallow clone: the history checks need the full history — use `fetch-depth: 0` in actions/checkout, or run `git fetch --unshallow`');
+    throw new HistoryError(
+      'this is a shallow clone: the history checks need the full history — use `fetch-depth: 0` in actions/checkout, or run `git fetch --unshallow`',
+    );
   const candidates = ref ? [ref] : ['origin/main', 'origin/master', 'main', 'master'];
   for (const cand of candidates) {
     const tip = git(repo, ['rev-parse', '--verify', '-q', `${cand}^{commit}`]);
@@ -60,7 +85,10 @@ const seqOf = (n: string): Sequence | null => {
   return { parts, key: parts.join('.') };
 };
 const cmp = (a: bigint[], b: bigint[]) => {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0n) - (b[i] ?? 0n); if (d) return d < 0n ? -1 : 1; }
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0n) - (b[i] ?? 0n);
+    if (d) return d < 0n ? -1 : 1;
+  }
   return 0;
 };
 const unitOf = (f: string) => {
@@ -77,10 +105,14 @@ export const historyFindings = (repo: string, ref: string | undefined, { runner 
     const shown = git(repo, ['show', `${base.mergeBase}:${file}`]);
     return shown.status === 0 ? shown.stdout : '';
   };
-  const tree = (sha: string) => git(repo, ['ls-tree', '-r', '--name-only', '-z', sha]).stdout.split('\0').filter((f) => f && isMigrationFile(f));
+  const tree = (sha: string) =>
+    git(repo, ['ls-tree', '-r', '--name-only', '-z', sha])
+      .stdout.split('\0')
+      .filter((f) => f && isMigrationFile(f));
   const inMergeBase = new Set(tree(base.mergeBase));
   const settledFiles = new Set([...inMergeBase, ...tree(base.tip)]);
-  const present = git(repo, ['ls-files', '-co', '--exclude-standard', '-z']).stdout.split('\0')
+  const present = git(repo, ['ls-files', '-co', '--exclude-standard', '-z'])
+    .stdout.split('\0')
     .filter((f) => f && isMigrationFile(f) && existsSync(join(repo, f)));
 
   const filesByGroup = new Map<string, string[]>();
@@ -99,7 +131,10 @@ export const historyFindings = (repo: string, ref: string | undefined, { runner 
     if (found.id === 'raw') {
       for (const f of files.filter((x) => /\.sql$/i.test(x) && existsSync(join(repo, x))).slice(0, 5)) {
         const hit = runnerFromMarkers(parse(readAny(f)).markers);
-        if (hit) { found = hit; break; }
+        if (hit) {
+          found = hit;
+          break;
+        }
       }
     }
     if (found.id === 'raw' && files.some((f) => /(^|\/)db\/migrate\/[^/]+\.rb$/.test(f))) found = { id: 'rails' };
@@ -112,8 +147,11 @@ export const historyFindings = (repo: string, ref: string | undefined, { runner 
   const mutable = (file: string) => {
     const profile = profileOfFile(file);
     if (profile.manifests.some((re) => re.test(file)) || /(^|\/)R__[^/]*$/.test(file)) return true;
-    return profile.id === 'liquibase' && /\.(xml|ya?ml|json)$/i.test(file)
-      && (/(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/i.test(file) || /<include\b|^\s*-?\s*include\s*:|"include"\s*:/m.test(readAny(file)));
+    return (
+      profile.id === 'liquibase' &&
+      /\.(xml|ya?ml|json)$/i.test(file) &&
+      (/(^|\/)[^/]*master[^/]*\.(xml|ya?ml|json)$/i.test(file) || /<include\b|^\s*-?\s*include\s*:|"include"\s*:/m.test(readAny(file)))
+    );
   };
   const findings: HistoryFinding[] = [];
 
@@ -122,7 +160,13 @@ export const historyFindings = (repo: string, ref: string | undefined, { runner 
     const [status, file, to] = l.split('\t');
     if (!isMigrationFile(file) || mutable(file)) continue;
     const verb = { M: 'edits', D: 'deletes', R: 'renames', T: 'changes the type of' }[status[0]] ?? 'changes';
-    findings.push({ level: ERROR, rule: 'applied-migration-changed', file, line: 1, message: `the branch ${verb} ${file}${to ? ` (to ${to})` : ''}, which exists in ${base.label} (merge-base ${base.mergeBase.slice(0, 8)}) and is assumed applied everywhere: restore it and write the correction as a new migration` });
+    findings.push({
+      level: ERROR,
+      rule: 'applied-migration-changed',
+      file,
+      line: 1,
+      message: `the branch ${verb} ${file}${to ? ` (to ${to})` : ''}, which exists in ${base.label} (merge-base ${base.mergeBase.slice(0, 8)}) and is assumed applied everywhere: restore it and write the correction as a new migration`,
+    });
   }
 
   const fresh = present.filter((f) => !inMergeBase.has(f) && !mutable(f));
@@ -147,12 +191,24 @@ export const historyFindings = (repo: string, ref: string | undefined, { runner 
     const last = settled.reduce<SeqUnit | null>((a, u) => (!a || cmp(u.seq.parts, a.seq.parts) > 0 ? u : a), null);
     for (const u of [...units.values()].filter((x): x is SeqUnit => x.fresh && x.seq !== null))
       if (last && cmp(u.seq.parts, last.seq.parts) < 0)
-        findings.push({ level, rule: 'out-of-order', file: u.file, line: 1, message: `${u.name} sorts before ${last.name}, the newest migration of ${base.label}: ${order === 'strict' ? 'runners skip or reject it on environments already past it' : 'it applies on environments already past it, but the order differs between environments'} — renumber it on top` });
+        findings.push({
+          level,
+          rule: 'out-of-order',
+          file: u.file,
+          line: 1,
+          message: `${u.name} sorts before ${last.name}, the newest migration of ${base.label}: ${order === 'strict' ? 'runners skip or reject it on environments already past it' : 'it applies on environments already past it, but the order differs between environments'} — renumber it on top`,
+        });
     const bySeq = new Map<string, SeqUnit[]>();
     for (const u of [...units.values()].filter((x): x is SeqUnit => x.seq !== null)) bySeq.set(u.seq.key, [...(bySeq.get(u.seq.key) ?? []), u]);
     for (const [key, same] of bySeq)
       if (same.length > 1 && same.some((u) => u.fresh))
-        findings.push({ level: ERROR, rule: 'duplicate-sequence', file: same.find((u) => u.fresh)!.file, line: 1, message: `sequence ${key} is used by ${same.map((u) => u.name).join(' and ')} in ${group || '.'}: renumber the branch's one` });
+        findings.push({
+          level: ERROR,
+          rule: 'duplicate-sequence',
+          file: same.find((u) => u.fresh)!.file,
+          line: 1,
+          message: `sequence ${key} is used by ${same.map((u) => u.name).join(' and ')} in ${group || '.'}: renumber the branch's one`,
+        });
   }
   return { findings, fresh, base };
 };
