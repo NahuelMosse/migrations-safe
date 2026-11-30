@@ -186,6 +186,24 @@ jobs:
         with:
           args: test/fixtures/good --strict
 
+  # skills/migrations-safe/scripts holds the compiled output of src/: it is committed because the skill and the Action
+  # run it without a build, so it must be exactly what the build produces.
+  build:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build
+      - name: Compiled output is current
+        run: |
+          git add --intent-to-add skills
+          git diff --exit-code --stat -- skills || { echo "::error::skills/migrations-safe/scripts is not the output of npm run build: run it and commit the result"; exit 1; }
+
   validate:
     if: github.event_name != 'schedule'
     timeout-minutes: 10

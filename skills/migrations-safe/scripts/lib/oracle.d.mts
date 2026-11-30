@@ -1,0 +1,10 @@
+export type OracleEdition = 'se2' | 'ee';
+export declare const isEE: (edition: string | null | undefined) => boolean;
+export declare const ONLINE: RegExp;
+export declare const DDL_LOCK_TIMEOUT: RegExp;
+export declare const REDEFINITION: RegExp;
+export declare const CREATE_INDEX: RegExp;
+export declare const ALTER_INDEX_REBUILD: RegExp;
+export declare const isDml: (t: string) => boolean;
+export declare const isDdl: (t: string) => boolean;
+export declare const COMMITS: RegExp;

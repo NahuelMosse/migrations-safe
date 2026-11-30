@@ -59,8 +59,13 @@ jobs:
           npm --version
       - name: Install dependencies
         if: steps.plan.outputs.mode != 'none'
+        run: npm ci
+      - name: Build, and check the committed output is what the build produces
+        if: steps.plan.outputs.mode != 'none'
         run: |
-          if [ -f package-lock.json ]; then npm ci; else echo "no lockfile, zero dependencies: nothing to install"; fi
+          npm run build
+          git add --intent-to-add skills
+          git diff --exit-code --stat -- skills || { echo "::error::skills/migrations-safe/scripts is not the output of npm run build"; exit 1; }
       - if: steps.plan.outputs.mode != 'none'
         run: npm test
       - name: Pack (a branch other than main only shows what would be published)

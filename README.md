@@ -175,6 +175,9 @@ claude plugin update migrations-safe@migrations-safe
 ## Development
 
 ```bash
+npm ci                # installs TypeScript, the only dev dependency
+npm run build         # compiles src/ into skills/migrations-safe/scripts/ (committed: the skill and the Action run it as is)
+npm run typecheck     # tsc --noEmit
 npm test              # fast run: everything except the Docker rehearsal tests
 npm run test:docker   # the rehearsal tests, which start containers (needs Docker)
 node skills/migrations-safe/scripts/migration-lint.mjs test/fixtures/good --strict
@@ -188,5 +191,9 @@ that into a failure and `MSAFE_DOCKER_TESTS=0` skips them on purpose.
 Trigger evals live in `evals/` (run them with `claude plugin eval . --scaffold --allow-tools Bash`: four cases
 seed their workspace with a `fixture.sh`, and every case lists `Skill` in `allowed_tools` so the skill can fire).
 
-Layout: `skills/migrations-safe/` (SKILL.md, `scripts/`, `scripts/lib/`, `references/`), `action.yml`, `evals/`,
-`test/` (with `fixtures/`). License MIT.
+The sources are TypeScript in `src/` (strict, ES modules, `.mts`). `npm run build` writes the JavaScript and the `.d.mts` declarations
+to `skills/migrations-safe/scripts/`, which is committed because the skill, the Action and the npm package all run that folder
+without a build step; CI fails when the committed output is not what `npm run build` produces, and the release builds before it publishes.
+
+Layout: `src/` (TypeScript sources), `skills/migrations-safe/` (SKILL.md, `scripts/` compiled output, `references/`), `action.yml`,
+`evals/`, `test/` (with `fixtures/`). License MIT.
