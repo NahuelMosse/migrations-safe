@@ -1,10 +1,11 @@
 // Rehearses migrations on a throwaway copy of a SQLite database (or of a database built from a seed).
 // Everything it reports comes from the data: rows and non-NULL values per column before and after each
 // migration, orphan foreign keys the migration created, and whether the file ran.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync as SqliteDatabase } from 'node:sqlite';
+import { firstMissing } from './fs-util.mjs';
 import { decodeSql, parse } from './parse.mjs';
 import { detectRunner, profileOf, wrapsFile, RUNNER_IDS } from './runners.mjs';
 import type { Dialect } from './types.mjs';
@@ -160,7 +161,8 @@ export const rehearse = async (opts: RehearseOptions, print: Print): Promise<num
   const { source, ups, downs = null } = opts;
   if (!source || !ups.length) throw new RehearsalUsageError('a database or seed and at least one migration are needed');
   if (opts.runner && !RUNNER_IDS.includes(opts.runner)) throw new RehearsalUsageError(`unknown runner ${opts.runner}`);
-  for (const f of [source, ...ups, ...(Array.isArray(downs) ? downs : [])]) if (!existsSync(f)) throw new RehearsalUsageError(`${f} does not exist`);
+  const missing = firstMissing([source, ...ups, ...(Array.isArray(downs) ? downs : [])]);
+  if (missing) throw new RehearsalUsageError(`${missing} does not exist`);
   const downFiles = downs === 'sections' ? ups : downs;
   if (downs === 'sections')
     for (const f of ups) if (!partFor(f, 'down').hasDown) throw new RehearsalUsageError(`${f} has no down section: pass the down files after --down`);

@@ -10,7 +10,8 @@
 //             'graph'   order comes from a dependency graph, not from names (not checked)
 //   foreignKeys  SQLite foreign_keys setting of the runner's connections
 //   generatesSql the migrations are code, the SQL is produced at run time
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { listDir, readText as read } from './fs-util.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { hintedDialect } from './dialect-hints.mjs';
 import type { LocatedHint } from './dialect-hints.mjs';
@@ -292,13 +293,6 @@ export const isDialect = (d: string | null | undefined): d is Dialect => d != nu
 
 const CONFIG_PRIORITY: RunnerId[] = ['prisma', 'drizzle', 'atlas', 'liquibase', 'flyway', 'alembic', 'knex', 'django', 'rails'];
 
-const listDir = (dir: string): string[] => {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
-  }
-};
 // Runners recognised by what a directory holds rather than by one config file name.
 const DETECTORS: [RunnerId, (dir: string) => string | undefined][] = [
   ['sqlpackage', (dir: string) => listDir(dir).find((f: string) => /\.sqlproj$/i.test(f))],
@@ -379,13 +373,6 @@ export const wrapsFile = (
   return !noTransaction && (wraps === true || (wraps === 'multi' && statements > 1));
 };
 
-const read = (p: string): string => {
-  try {
-    return readFileSync(p, 'utf8');
-  } catch {
-    return '';
-  }
-};
 const PROVIDERS: Record<string, Dialect> = {
   postgresql: 'postgres',
   postgres: 'postgres',

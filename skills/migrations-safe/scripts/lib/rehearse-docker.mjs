@@ -4,19 +4,22 @@
 // and the same row and column diff as the SQLite rehearsal.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, createReadStream, existsSync, openSync, readSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, openSync, readSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { createGunzip, gunzipSync } from 'node:zlib';
 import { decodeSql, parse } from './parse.mjs';
 import { RUNNER_IDS, detectRunner, profileOf, wrapsFile } from './runners.mjs';
 import { RehearsalUsageError, diff, partFor } from './rehearse.mjs';
+import { firstMissing } from './fs-util.mjs';
+import { POLL_PAUSE_MS, locksIn, pollGap, startPoller } from './docker-lock-poller.mjs';
+import { run, snapshotOf } from './docker-snapshot.mjs';
 import { IMAGES, makeEngine, mysqlInput } from './engines/index.mjs';
 import { MIGRATION_APP, PROBE_TABLE, SEED_APP, docker, firstLines } from './engines/shared.mjs';
 export { makeEngine, mysqlInput };
+export { locksIn };
 export const ENGINE_KINDS = Object.keys(IMAGES);
 export const DEFAULT_LOCK_BUDGET_MS = 2000;
 export const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
-const POLL_PAUSE_MS = 40;
 const TMPFS_SEED_LIMIT = 256 * 1024 * 1024;
 export const parseEngine = (spec) => {
     const [kind, ...rest] = String(spec).split(':');
@@ -152,133 +155,6 @@ const ensureImage = async (image, print) => {
     if (pulled.code !== 0)
         throw new RehearsalUsageError(`cannot pull ${image}: ${firstLines(pulled.err, 2) || `exit ${pulled.code}`}`);
 };
-const startPoller = (eng, c) => {
-    const child = spawn('docker', eng.pollerArgs(c), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const samples = [];
-    let rows = [];
-    let buf = '';
-    let errText = '';
-    const state = { stopped: false, died: false, error: null, tail: '' };
-    child.stdin.on('error', () => { });
-    child.stderr.setEncoding('utf8').on('data', (d) => {
-        errText += d;
-        state.error = firstLines(errText, 2) || null;
-    });
-    child.stdout.setEncoding('utf8').on('data', (d) => {
-        state.tail = `${state.tail}${d}`.slice(-400);
-        buf += d;
-        let i;
-        while ((i = buf.indexOf('\n')) !== -1) {
-            const line = (eng.cleanLine ?? ((l) => l))(buf.slice(0, i).replace(/\r$/, '')).trimEnd();
-            buf = buf.slice(i + 1);
-            if (line === '@@END') {
-                samples.push({ t: performance.now(), rows });
-                rows = [];
-                setTimeout(send, POLL_PAUSE_MS);
-            }
-            else if (line.includes('\t'))
-                rows.push(line.split('\t').map((f) => f.trimEnd()));
-        }
-    });
-    child.on('close', () => {
-        if (!state.stopped)
-            state.died = true;
-    });
-    function send() {
-        if (!state.stopped && child.stdin.writable)
-            child.stdin.write(eng.pollInput());
-    }
-    send();
-    return {
-        samples,
-        state,
-        stop: () => {
-            state.stopped = true;
-            child.stdin.end();
-            setTimeout(() => child.kill(), 500).unref();
-        },
-    };
-};
-// Median gap between polls in a window, in ms.
-const pollGap = (window) => {
-    const gaps = window
-        .slice(1)
-        .map((s, i) => s.t - window[i].t)
-        .sort((a, b) => a - b);
-    return gaps.length ? gaps[Math.floor(gaps.length / 2)] : POLL_PAUSE_MS;
-};
-export const locksIn = (samples, t0, t1, tables, normalize = (t) => t) => {
-    const window = samples.filter((s) => s.t >= t0 && s.t <= t1 + 200);
-    const gap = pollGap(window);
-    const seen = new Map();
-    for (const s of window) {
-        for (const [mode, raw] of s.rows) {
-            const table = normalize(raw);
-            if (!tables.has(table))
-                continue;
-            const e = seen.get(table) ?? { table, modes: new Set(), first: s.t, last: s.t, polls: 0 };
-            e.modes.add(mode);
-            e.last = s.t;
-            e.polls = Math.max(e.polls, window.filter((w) => w.rows.some(([_m, t]) => normalize(t) === table)).length);
-            seen.set(table, e);
-        }
-    }
-    return [...seen.values()]
-        .map((e) => ({ table: e.table, modes: [...e.modes].sort(), polls: e.polls, ms: e.last - e.first + gap }))
-        .sort((a, b) => b.ms - a.ms);
-};
-// ── what the database holds ──────────────────────────────────────────────────────────────────────
-const rows = (text) => text.split(/\r?\n/).filter(Boolean);
-// Runs a client command, returning stdout; a failure is a rehearsal that could not run.
-const run = async (args, input, what) => {
-    const r = await docker(args, { input });
-    if (r.code !== 0)
-        throw new RehearsalUsageError(`${what} failed in the container: ${firstLines(r.err || r.out, 3)}`);
-    return r.out;
-};
-const snapshotOf = async (eng, c) => {
-    const meta = await run(eng.queryArgs(c), eng.metaSql, 'reading the schema');
-    const tables = new Map();
-    // a client can print more than the rows (notices, warnings): only a line with all four fields is a column
-    for (const [schema, table, name, type] of rows(meta)
-        .map((l) => l.split('\t').map((f) => f.trimEnd()))
-        .filter((f) => f.length === 4)) {
-        const key = eng.tableKey(schema, table);
-        if (!tables.has(key))
-            tables.set(key, { schema, name: table, cols: [] });
-        tables.get(key).cols.push({ name, type });
-    }
-    const stats = new Map();
-    if (tables.size) {
-        const out = await run(eng.queryArgs(c), (eng.q ?? ((s) => s))([...tables].map(([key, t]) => eng.statsSql(key, t, t.cols)).join('\n')), 'counting rows');
-        for (const line of rows(out)) {
-            try {
-                const o = JSON.parse(line);
-                stats.set(o.t, o);
-            }
-            catch {
-                /* not a result row */
-            }
-        }
-    }
-    const snap = new Map();
-    for (const [key, t] of tables) {
-        const s = stats.get(key) ?? { n: 0 };
-        snap.set(key, {
-            rows: Number(s.n),
-            columns: new Map(t.cols.map((col, i) => [
-                eng.fold ? eng.fold(col.name) : col.name,
-                {
-                    type: col.type,
-                    notnull: false,
-                    nonNull: Number(s[`c${i}`] ?? 0),
-                    fingerprint: [s[`d${i}`], s[`l${i}`], s[`lo${i}`], s[`hi${i}`]].join('|'),
-                },
-            ])),
-        });
-    }
-    return snap;
-};
 const waitReady = async (eng, name, timeoutMs) => {
     const t0 = Date.now();
     for (;;) {
@@ -347,9 +223,9 @@ export const rehearseDocker = async (opts, print) => {
         throw new RehearsalUsageError('a seed (or --dump file) and at least one migration are needed');
     if (opts.runner && !RUNNER_IDS.includes(opts.runner))
         throw new RehearsalUsageError(`unknown runner ${opts.runner}`);
-    for (const f of [source, ...ups, ...(Array.isArray(downs) ? downs : [])])
-        if (!existsSync(f))
-            throw new RehearsalUsageError(`${f} does not exist`);
+    const missing = firstMissing([source, ...ups, ...(Array.isArray(downs) ? downs : [])]);
+    if (missing)
+        throw new RehearsalUsageError(`${missing} does not exist`);
     const eng = makeEngine(spec, { edition: opts.edition });
     eng.checkSeed?.(seedBytes(source));
     const downFiles = downs === 'sections' ? ups : downs;
