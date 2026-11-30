@@ -217,6 +217,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
 
+  # The fast suite with Node's built-in coverage, on the compiled scripts. The thresholds are the measured level, rounded
+  # down; the rehearsal-docker and engine code paths that need a container are covered by the docker jobs, not counted here.
+  coverage:
+    if: github.event_name != 'schedule'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    env:
+      MSAFE_DOCKER_TESTS: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm run coverage
+
   validate:
     if: github.event_name != 'schedule'
     timeout-minutes: 10
