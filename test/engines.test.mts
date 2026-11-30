@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IMAGES, makeEngine, mysqlInput } from '../skills/migrations-safe/scripts/lib/engines/index.mjs';
+import type { EngineKind, ScriptInputOptions, TableRef } from '../skills/migrations-safe/scripts/lib/engines/shared.mjs';
 import { firstLines, lockList } from '../skills/migrations-safe/scripts/lib/engines/shared.mjs';
 
-const spec = (kind, tag = 'x') => ({ kind, image: `${IMAGES[kind]}:${tag}`, tag });
+const spec = (kind: EngineKind, tag = 'x') => ({ kind, image: `${IMAGES[kind]}:${tag}`, tag });
 
 test('shared helpers: firstLines keeps the first non-empty lines, lockList quotes the modes', () => {
   assert.equal(firstLines('\n a \r\n\n b\nc\nd\n'), 'a | b | c');
@@ -14,7 +15,7 @@ test('shared helpers: firstLines keeps the first non-empty lines, lockList quote
 });
 
 test('every kind builds an engine with the fields the runner reads', () => {
-  for (const kind of ['postgres', 'mysql', 'mariadb', 'mssql', 'oracle', 'db2']) {
+  for (const kind of ['postgres', 'mysql', 'mariadb', 'mssql', 'oracle', 'db2'] as const) {
     const eng = makeEngine(spec(kind));
     assert.equal(eng.kind, kind);
     assert.ok(eng.label && eng.dialect && eng.password && eng.database, kind);
@@ -36,8 +37,8 @@ test('PostgreSQL: arguments, markers, error lines and statistics SQL', () => {
   const args = pg.scriptArgs('c1', { app: 'a', stopOnError: true, wrap: true });
   assert.ok(args.includes('PGAPPNAME=a') && args.includes('ON_ERROR_STOP=1') && args.includes('-1'));
   assert.ok(!pg.scriptArgs('c1', {}).includes('-1'));
-  assert.equal(pg.scriptInput('select 1', { marks: false }).input, 'select 1');
-  const marked = pg.scriptInput('select 1', { marks: true });
+  assert.equal(pg.scriptInput('select 1', { marks: false } as ScriptInputOptions).input, 'select 1');
+  const marked = pg.scriptInput('select 1', { marks: true } as ScriptInputOptions);
   assert.ok(marked.marked && marked.input.includes('@@T0') && marked.input.includes('@@T1'));
   assert.deepEqual(pg.errorLines('psql:x.sql:3: ERROR:  boom\nNOTICE: fine'), ['psql:x.sql:3: ERROR:  boom']);
   assert.equal(pg.describeError('psql:-:12: ERROR:  secret row'), 'at line 12');
@@ -48,7 +49,7 @@ test('PostgreSQL: arguments, markers, error lines and statistics SQL', () => {
   const stats = pg.statsSql('t', { schema: 'public', name: 'it"s' }, [{ name: 'a', type: 'text' }]);
   assert.match(stats, /count\(DISTINCT "a"::text\) AS d0/);
   assert.match(stats, /FROM "public"\."it""s"/);
-  assert.ok(pg.restoreArgs('c1').includes('pg_restore'));
+  assert.ok(pg.restoreArgs!('c1').includes('pg_restore'));
 });
 
 test('MySQL and MariaDB: binary, poll query, error lines and statistics SQL', () => {
@@ -67,7 +68,7 @@ test('MySQL and MariaDB: binary, poll query, error lines and statistics SQL', ()
   assert.equal(my.describeError('weird'), 'ERROR');
   assert.equal(my.tableKey('ignored', 't'), 't');
   assert.equal(my.normalizeLockTable('t'), 't');
-  const stats = my.statsSql('t', { name: 'a`b' }, [
+  const stats = my.statsSql('t', { name: 'a`b' } as TableRef, [
     { name: 'g', type: 'point' },
     { name: 'n', type: 'int' },
   ]);

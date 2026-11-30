@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { RunnerId } from '../skills/migrations-safe/scripts/lib/runners.mjs';
 import { PROFILES, detectRunner, profileOf, runnerFromMarkers, wrapsFile, wrapsFor } from '../skills/migrations-safe/scripts/lib/runners.mjs';
 import { parse } from '../skills/migrations-safe/scripts/lib/parse.mjs';
-import { findings, ids, put, scratch } from './helpers.mjs';
+import { findings, ids, put, scratch } from './helpers.mts';
 
 test('Oracle commits every DDL: no runner wraps a file there, so not-atomic and transaction-conflict follow', () => {
   assert.equal(wrapsFor(profileOf('flyway'), 'oracle'), false);
@@ -18,12 +19,12 @@ test('Oracle commits every DDL: no runner wraps a file there, so not-atomic and 
 });
 
 test('profiles for EF Core, DbUp and SqlPackage, and the separators each runner understands', () => {
-  for (const id of ['efcore', 'dbup', 'sqlpackage']) assert.ok(PROFILES[id], id);
+  for (const id of ['efcore', 'dbup', 'sqlpackage'] as const) assert.ok(PROFILES[id], id);
   assert.equal(PROFILES.efcore.generatesSql, true);
   assert.equal(PROFILES.dbup.wraps, false);
   assert.equal(PROFILES.dbup.order, 'lenient');
-  assert.match(PROFILES.efcore.hint, /dotnet ef migrations script --idempotent/);
-  assert.match(PROFILES.sqlpackage.hint, /Action:Script/);
+  assert.match(PROFILES.efcore.hint!, /dotnet ef migrations script --idempotent/);
+  assert.match(PROFILES.sqlpackage.hint!, /Action:Script/);
   assert.deepEqual(PROFILES.flyway.separators, ['GO', '/']);
   assert.deepEqual(PROFILES.goose.separators, []);
   assert.deepEqual(PROFILES.golang_migrate?.separators ?? PROFILES['golang-migrate'].separators, []);
@@ -37,11 +38,11 @@ test('runners are detected from the project files and from the SQL they generate
   put(dir, 'dacpac/App.sqlproj', '<Project/>');
   put(dir, 'dbup/Runner.csproj', '<PackageReference Include="dbup-sqlserver" Version="5" />');
   assert.equal(detectRunner(join(dir, 'ef/Migrations')).id, 'efcore');
-  assert.equal(detectRunner(join(dir, 'dacpac')).id, 'sqlpackage');
-  assert.equal(detectRunner(join(dir, 'dbup')).id, 'dbup');
-  assert.equal(runnerFromMarkers(parse("INSERT INTO [__EFMigrationsHistory] VALUES (N'x', N'8');", { dialect: 'mssql' }).markers).id, 'efcore');
-  assert.equal(runnerFromMarkers(parse("EXEC sp_rename N'[tmp_ms_xx_t]', N't';\n", { dialect: 'mssql' }).markers).id, 'sqlpackage');
-  assert.equal(runnerFromMarkers(parse(':setvar DatabaseName "app"\nGO\n', { dialect: 'mssql' }).markers).id, 'sqlpackage');
+  assert.equal(detectRunner(join(dir, 'dacpac'))!.id, 'sqlpackage');
+  assert.equal(detectRunner(join(dir, 'dbup'))!.id, 'dbup');
+  assert.equal(runnerFromMarkers(parse("INSERT INTO [__EFMigrationsHistory] VALUES (N'x', N'8');", { dialect: 'mssql' }).markers)!.id, 'efcore');
+  assert.equal(runnerFromMarkers(parse("EXEC sp_rename N'[tmp_ms_xx_t]', N't';\n", { dialect: 'mssql' }).markers)!.id, 'sqlpackage');
+  assert.equal(runnerFromMarkers(parse(':setvar DatabaseName "app"\nGO\n', { dialect: 'mssql' }).markers)!.id, 'sqlpackage');
 });
 
 test('Liquibase formatted SQL: runInTransaction:false and a custom endDelimiter are read', () => {
@@ -56,7 +57,7 @@ test('Liquibase formatted SQL: runInTransaction:false and a custom endDelimiter 
 
 test('a runner that does not split on GO, / or a terminator is warned about the file that uses them', () => {
   const go = 'ALTER TABLE t ADD c int NULL;\nGO\n';
-  const hit = (runner) => findings(go, { dialect: 'mssql', runner }).filter((f) => f.rule === 'unsupported-separator');
+  const hit = (runner: RunnerId) => findings(go, { dialect: 'mssql', runner }).filter((f) => f.rule === 'unsupported-separator');
   assert.equal(hit('goose').length, 1);
   assert.match(hit('golang-migrate')[0].message, /`GO`/);
   assert.equal(hit('flyway').length, 0);

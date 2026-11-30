@@ -177,7 +177,7 @@ claude plugin update migrations-safe@migrations-safe
 ```bash
 npm ci                # installs TypeScript, the only dev dependency
 npm run build         # compiles src/ into skills/migrations-safe/scripts/ (committed: the skill and the Action run it as is)
-npm run typecheck     # tsc --noEmit
+npm run typecheck     # tsc --noEmit on src/ and on test/
 npm run lint          # Biome: lint and formatting (npm run format applies the formatting)
 npm run coverage      # the fast run with coverage thresholds (CI fails below them)
 npm test              # fast run: everything except the Docker rehearsal tests

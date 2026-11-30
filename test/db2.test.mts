@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findings } from './helpers.mjs';
+import type { LintOptions } from './helpers.mts';
+import { findings } from './helpers.mts';
 
-const run = (sql, ctx = {}) => findings(sql, { dialect: 'db2', runner: 'flyway', ...ctx });
-const rules = (sql, ctx) =>
+const run = (sql: string, ctx: LintOptions = {}) => findings(sql, { dialect: 'db2', runner: 'flyway', ...ctx });
+const rules = (sql: string, ctx?: LintOptions) =>
   run(`SET CURRENT LOCK TIMEOUT 5;\n${sql}`, ctx)
     .map((f) => f.rule)
     .sort();
@@ -43,9 +44,9 @@ test('db2-reorg-offline: a classic REORG blocks writers; INPLACE does not', () =
 });
 
 test('db2-reorg-limit: the fourth unit of work with a REORG-recommended operation on a table fails', () => {
-  const op = (n) => `ALTER TABLE t ALTER COLUMN c${n} SET NOT NULL;`;
+  const op = (n: number) => `ALTER TABLE t ALTER COLUMN c${n} SET NOT NULL;`;
   const four = [1, 2, 3, 4].map(op).join('\n');
-  const limit = (sql, ctx) => rules(sql, ctx).filter((r) => r === 'db2-reorg-limit').length;
+  const limit = (sql: string, ctx?: LintOptions) => rules(sql, ctx).filter((r) => r === 'db2-reorg-limit').length;
   // a runner that does not wrap the file runs each statement as its own unit of work
   assert.equal(limit(four, { runner: 'raw' }), 1);
   assert.equal(limit([1, 2, 3].map(op).join('\n'), { runner: 'raw' }), 0);
@@ -62,7 +63,7 @@ test('db2-constraint-check: FK and CHECK evaluate the rows at once unless NOT EN
 });
 
 test('db2-lock-timeout: DDL on an existing table needs SET CURRENT LOCK TIMEOUT first', () => {
-  const at = (sql) => run(sql).map((f) => f.rule);
+  const at = (sql: string) => run(sql).map((f) => f.rule);
   assert.deepEqual(at('ALTER TABLE t ADD COLUMN c INTEGER;'), ['db2-lock-timeout']);
   assert.deepEqual(at('SET CURRENT LOCK TIMEOUT 5;\nALTER TABLE t ADD COLUMN c INTEGER;'), []);
   assert.deepEqual(at('SET CURRENT LOCK TIMEOUT WAIT;\nALTER TABLE t ADD COLUMN c INTEGER;'), ['db2-lock-timeout']);

@@ -2,20 +2,22 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hintedDialect } from '../skills/migrations-safe/scripts/lib/dialect-hints.mjs';
+import type { ProjectDialect, ResolvedDecision } from '../skills/migrations-safe/scripts/lib/runners.mjs';
+import type { Dialect } from '../skills/migrations-safe/scripts/lib/types.mjs';
 import { compatibleEngines, decideDialect, projectDialect, sniffDialect } from '../skills/migrations-safe/scripts/lib/runners.mjs';
-import { lintCli, put, scratch } from './helpers.mjs';
+import { lintCli, put, scratch } from './helpers.mts';
 
 // Marker-free SQL: every engine accepts it, so only the project can say which rules apply.
 const MSSQL_SQL = 'ALTER TABLE orders ADD priority int NOT NULL DEFAULT 0;\n';
 const ORACLE_SQL = 'CREATE INDEX ix_orders_note ON orders (note);\n';
 const DB2_SQL = 'ALTER TABLE orders DROP COLUMN note;\n';
 
-const lintJson = (dir, extra = []) => {
+const lintJson = (dir: string, extra: string[] = []) => {
   const r = lintCli([dir, '--format', 'json', ...extra]);
   const body = JSON.parse(r.out);
-  return { ...r, rules: body.findings.map((f) => f.rule), notes: body.notes };
+  return { ...r, rules: body.findings.map((f: { rule: string }) => f.rule) as string[], notes: body.notes as string[] };
 };
-const noteMatching = (notes, re) => notes.find((n) => re.test(n));
+const noteMatching = (notes: string[], re: RegExp) => notes.find((n) => re.test(n));
 
 test('SQL Server is inferred from the jdbc URL of flyway.conf', (t) => {
   const dir = scratch(t);
@@ -55,7 +57,7 @@ test('SQL Server is inferred from an SSDT .sqlproj', (t) => {
 });
 
 test('an EF Core provider package, a connection string and liquibase.properties name the engine too', (t) => {
-  const hint = (name, text) => {
+  const hint = (name: string, text: string) => {
     const dir = scratch(t);
     put(dir, name, text);
     return hintedDialect(dir)?.dialect;
@@ -90,7 +92,7 @@ test('with nothing to go on the linter assumes PostgreSQL out loud and says how 
   assert.match(note, /--dialect/);
   assert.match(note, /-- migration-lint: dialect/);
   const stdin = lintCli(['-', '--format', 'json'], { input: DB2_SQL });
-  assert.ok(JSON.parse(stdin.out).notes.some((n) => /dialect assumed to be PostgreSQL/.test(n)));
+  assert.ok(JSON.parse(stdin.out).notes.some((n: string) => /dialect assumed to be PostgreSQL/.test(n)));
 });
 
 test('no note is printed when the engine was stated: --dialect, the directive, or syntax of one engine', (t) => {
@@ -114,8 +116,8 @@ test('syntax of one engine beats a weaker hint from the project; --dialect beats
     r.rules.some((id) => id.startsWith('mssql-')),
     r.rules.join(),
   );
-  assert.deepEqual(decideDialect('SELECT 1;', { dialect: 'oracle', project: { dialect: 'mssql' } }), { dialect: 'oracle', source: 'option' });
-  assert.equal(decideDialect('SELECT 1;', { project: { dialect: 'mssql', declared: true } }).source, 'declared');
+  assert.deepEqual(decideDialect('SELECT 1;', { dialect: 'oracle', project: { dialect: 'mssql' } as ProjectDialect }), { dialect: 'oracle', source: 'option' });
+  assert.equal(decideDialect('SELECT 1;', { project: { dialect: 'mssql', declared: true } as ProjectDialect }).source, 'declared');
 });
 
 test('sources that disagree: the most specific one wins and the warning names the others', (t) => {
@@ -139,9 +141,9 @@ test('sources of the same rank that disagree choose nothing: exit 2 listing the 
     'services:\n  app-db:\n    image: mcr.microsoft.com/mssql/server:2022-latest\n  legacy:\n    image: gvenzl/oracle-free:23-slim-faststart\n',
   );
   put(dir, 'V1__x.sql', DB2_SQL);
-  const info = projectDialect(join(dir, 'V1__x.sql'));
-  assert.equal(info.dialect, null);
-  assert.equal(info.ambiguous.length, 2);
+  const info = projectDialect(join(dir, 'V1__x.sql'))!;
+  assert.equal(info!.dialect, null);
+  assert.equal(info!.ambiguous!.length, 2);
   const r = lintCli([dir]);
   assert.equal(r.code, 2, r.out + r.err);
   assert.match(r.err, /cannot tell which database engine .*V1__x\.sql is for/);
@@ -159,7 +161,7 @@ test('sources of the same rank that disagree choose nothing: exit 2 listing the 
 
 // The four probes of the review: an engine-specific-looking statement under a project that says otherwise.
 test('the migration tool configuration outranks what the syntax looks like, and says so when they disagree', (t) => {
-  const probe = (conf, sql, expected) => {
+  const probe = (conf: readonly [string, string], sql: string, expected: string) => {
     const dir = scratch(t);
     put(dir, conf[0], conf[1]);
     put(dir, 'V1__x.sql', sql);
@@ -167,8 +169,8 @@ test('the migration tool configuration outranks what the syntax looks like, and 
     assert.ok(r.rules.includes(expected), `${sql.slice(0, 40)}: ${r.rules.join()}`);
     return r;
   };
-  const oracleConf = ['flyway.conf', 'flyway.url=jdbc:oracle:thin:@//h:1521/XEPDB1\n'];
-  const db2Conf = ['flyway.conf', 'flyway.url=jdbc:db2://h:50000/SHOP\n'];
+  const oracleConf = ['flyway.conf', 'flyway.url=jdbc:oracle:thin:@//h:1521/XEPDB1\n'] as const;
+  const db2Conf = ['flyway.conf', 'flyway.url=jdbc:db2://h:50000/SHOP\n'] as const;
   const modify = probe(oracleConf, 'ALTER TABLE orders MODIFY status NOT NULL;\n', 'oracle-ddl-lock-timeout');
   assert.ok(!modify.notes.some((n) => /syntax suggested/.test(n)), 'the sniffer reads MODIFY ... NOT NULL as Oracle: nothing to disagree about');
   const pragma = probe(
@@ -209,25 +211,25 @@ test('only the values under ConnectionStrings count in appsettings*.json', (t) =
     'appsettings.json',
     '{\n  "RabbitMq": { "Url": "host=rabbit;port=5672;username=guest" },\n  // comment\n  "ConnectionStrings": { "Db": "Server=tcp:db,1433;Database=shop;User Id=sa;TrustServerCertificate=True" },\n  "Other": "Host=elsewhere;Database=x"\n}\n',
   );
-  assert.equal(hintedDialect(dir).dialect, 'mssql');
-  assert.equal(hintedDialect(dir).conflict, null);
+  assert.equal(hintedDialect(dir)!.dialect, 'mssql');
+  assert.equal(hintedDialect(dir)!.conflict, null);
   const only = scratch(t);
   put(only, 'appsettings.json', '{ "RabbitMq": { "Url": "host=rabbit;port=5672" }, "Smtp": "Server=mail;Database=x;Uid=u" }');
   assert.equal(hintedDialect(only), null);
 });
 
 test('Spring Boot: the config in src/main/resources and the build file at the module root name the engine', (t) => {
-  const layout = (files, sql = ORACLE_SQL) => {
+  const layout = (files: Record<string, string>, sql = ORACLE_SQL) => {
     const dir = scratch(t);
     for (const [f, text] of Object.entries(files)) put(dir, f, text);
     put(dir, 'src/main/resources/db/migration/V1__x.sql', sql);
-    return projectDialect(join(dir, 'src', 'main', 'resources', 'db', 'migration', 'V1__x.sql'));
+    return projectDialect(join(dir, 'src', 'main', 'resources', 'db', 'migration', 'V1__x.sql'))!;
   };
   const props = layout({
     'src/main/resources/application.properties': 'spring.datasource.url=jdbc:oracle:thin:@//h:1521/XEPDB1\nspring.datasource.username=app\n',
   });
   assert.deepEqual([props.dialect, props.strong], ['oracle', true]);
-  assert.match(props.evidence, /application\.properties/);
+  assert.match(props.evidence!, /application\.properties/);
   assert.equal(
     layout({ 'src/main/resources/application-prod.yml': 'spring:\n  flyway:\n    url: jdbc:sqlserver://h:1433;databaseName=shop\n' }).dialect,
     'mssql',
@@ -281,10 +283,10 @@ test("the nearest directory with a hint decides, and Prisma's declared provider 
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: postgres:16\n');
   put(dir, 'svc/flyway.conf', 'flyway.url=jdbc:oracle:thin:@//h:1521/XEPDB1\n');
   put(dir, 'svc/sql/V1__x.sql', ORACLE_SQL);
-  assert.equal(projectDialect(join(dir, 'svc', 'sql', 'V1__x.sql')).dialect, 'oracle');
+  assert.equal(projectDialect(join(dir, 'svc', 'sql', 'V1__x.sql'))!.dialect, 'oracle');
   const prisma = scratch(t);
   put(prisma, 'prisma/migrations/migration_lock.toml', 'provider = "sqlserver"\n');
-  const info = projectDialect(join(prisma, 'prisma', 'migrations', '0001_x', 'migration.sql'));
+  const info = projectDialect(join(prisma, 'prisma', 'migrations', '0001_x', 'migration.sql'))!;
   assert.deepEqual([info.dialect, info.declared], ['mssql', true]);
 });
 
@@ -316,7 +318,7 @@ test('a weak hint gives way to syntax its engine cannot parse, and the note says
 });
 
 test('each marker lists the engines that can parse it: shared markers keep the hinted engine, exclusive ones override it', () => {
-  const engines = (sql) => {
+  const engines = (sql: string) => {
     const c = compatibleEngines(sql);
     return c && [...c].sort().join();
   };
@@ -342,7 +344,7 @@ test('each marker lists the engines that can parse it: shared markers keep the h
   // markers that contradict each other leave nothing
   assert.equal(engines('CREATE TABLE `t` (c VARCHAR2(10));'), '');
   assert.equal(compatibleEngines('ALTER TABLE t ADD c int;'), null);
-  const named = (dialect, sql, strong = false) => decideDialect(sql, { project: { dialect, strong, evidence: 'x in y' } });
+  const named = (dialect: Dialect, sql: string, strong = false) => decideDialect(sql, { project: { dialect, strong, evidence: 'x in y' } as ProjectDialect });
   for (const [engine, sql] of [
     ['db2', 'RENAME TABLE a TO b;'],
     ['db2', 'ALTER TABLE t ADD c NVARCHAR(5);'],
@@ -354,7 +356,7 @@ test('each marker lists the engines that can parse it: shared markers keep the h
     ['mssql', 'CREATE TABLE [t] (id int);'],
     ['sqlite', 'CREATE TABLE `t` (id int);'],
     ['mysql', 'CREATE TABLE `t` (id int);'],
-  ]) {
+  ] as [Dialect, string][]) {
     assert.deepEqual([named(engine, sql).dialect, named(engine, sql).source], [engine, 'inferred'], `${engine}: ${sql}`);
   }
   for (const [engine, sql, used] of [
@@ -363,12 +365,12 @@ test('each marker lists the engines that can parse it: shared markers keep the h
     ['mssql', 'CREATE TABLE t (id int) ENGINE=InnoDB;', 'mysql'],
     ['postgres', 'ALTER TABLE t ADD [c] int;', 'mssql'],
     ['mysql', "EXEC sp_rename 'a', 'b';", 'mssql'],
-  ]) {
+  ] as [Dialect, string, Dialect][]) {
     assert.deepEqual([named(engine, sql).dialect, named(engine, sql).source], [used, 'syntax'], `${engine}: ${sql}`);
   }
   // the migration tool's own configuration is kept even against a marker its engine cannot parse
   const strong = named('db2', 'ALTER TABLE t ADD c VARCHAR2(5);', true);
-  assert.deepEqual([strong.dialect, strong.syntax], ['db2', 'oracle']);
+  assert.deepEqual([strong.dialect, (strong as ResolvedDecision).syntax], ['db2', 'oracle']);
 });
 
 test('a connection string that is not a database one, or names no database, is no evidence of PostgreSQL', (t) => {
@@ -379,14 +381,14 @@ test('a connection string that is not a database one, or names no database, is n
     'appsettings.json',
     '{"ConnectionStrings":{"Db":"Server=tcp:db,1433;Database=shop;User Id=sa","Bus":"host=rabbit;port=5672;username=guest;password=guest"}}',
   );
-  const info = hintedDialect(dir);
+  const info = hintedDialect(dir)!;
   assert.equal(info.dialect, 'mssql');
   assert.equal(info.ambiguous, undefined);
   assert.equal(info.conflict, null);
   const only = scratch(t);
   put(only, 'appsettings.json', '{"ConnectionStrings":{"Bus":"host=rabbit;port=5672;username=guest","Cache":"redis:6379","Note":"Host=somewhere"}}');
   assert.equal(hintedDialect(only), null);
-  const pg = (cs) => {
+  const pg = (cs: string) => {
     const d = scratch(t);
     put(d, 'appsettings.json', JSON.stringify({ ConnectionStrings: { Db: cs } }));
     return hintedDialect(d)?.dialect;
@@ -403,17 +405,17 @@ test('rank first, nearness second: a tool-config hint up the tree outranks a nea
   put(root, 'services/web/docker-compose.yml', 'services:\n  cache:\n    image: postgres:16\n');
   put(root, 'services/web/db/V1__index.sql', ORACLE_SQL);
   const file = join(root, 'services', 'web', 'db', 'V1__index.sql');
-  const info = projectDialect(file);
+  const info = projectDialect(file)!;
   assert.deepEqual([info.dialect, info.strong], ['oracle', true]);
-  assert.match(info.conflict.join(), /postgres from docker-compose\.yml in .*web/);
+  assert.match(info.conflict!.join(), /postgres from docker-compose\.yml in .*web/);
   const r = lintJson(join(root, 'services', 'web', 'db'));
   assert.ok(r.rules.includes('oracle-index-not-online'), r.rules.join());
-  assert.match(noteMatching(r.notes, /other project files point to another engine/), /postgres from docker-compose\.yml in/);
+  assert.match(noteMatching(r.notes, /other project files point to another engine/)!, /postgres from docker-compose\.yml in/);
   // within one rank the nearest directory still decides
   const near = scratch(t);
   put(near, '.git/HEAD', 'ref\n');
   put(near, 'flyway.conf', 'flyway.url=jdbc:sqlserver://h\n');
   put(near, 'svc/flyway.conf', 'flyway.url=jdbc:oracle:thin:@//h:1521/X\n');
   put(near, 'svc/db/V1__x.sql', ORACLE_SQL);
-  assert.equal(projectDialect(join(near, 'svc', 'db', 'V1__x.sql')).dialect, 'oracle');
+  assert.equal(projectDialect(join(near, 'svc', 'db', 'V1__x.sql'))!.dialect, 'oracle');
 });

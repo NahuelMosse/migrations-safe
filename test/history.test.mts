@@ -3,15 +3,21 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { commitAll, git, lintCli, makeRepo, put, scratch } from './helpers.mjs';
+import { commitAll, git, lintCli, makeRepo, put, scratch } from './helpers.mts';
 
 const SQL = 'CREATE TABLE t (id int);\n';
 
+interface HistoryJson {
+  files: number;
+  error: { message: string };
+  findings: { level: string; rule: string; file: string }[];
+}
+
 // Runs the history checks of the repo and returns { code, rules, findings, out }.
-const history = (repo, ...extra) => historyWith(repo, undefined, ...extra);
-const historyWith = (repo, input, ...extra) => {
+const history = (repo: string, ...extra: string[]) => historyWith(repo, undefined, ...extra);
+const historyWith = (repo: string, input: string | undefined, ...extra: string[]) => {
   const r = lintCli(['--history', '--repo', repo, '--format', 'json', ...extra], { cwd: repo, input });
-  let json = null;
+  let json: HistoryJson | null = null;
   try {
     json = JSON.parse(r.out);
   } catch {
@@ -19,7 +25,7 @@ const historyWith = (repo, input, ...extra) => {
   }
   return { code: r.code, json, rules: (json?.findings ?? []).map((f) => `${f.rule}:${f.file}`).sort(), out: r.out, err: r.err };
 };
-const branch = (repo, name = 'feature') => git(repo, 'checkout', '-q', '-b', name);
+const branch = (repo: string, name = 'feature') => git(repo, 'checkout', '-q', '-b', name);
 
 test('an edited, renamed or deleted applied migration is an error; a new one is fine', (t) => {
   const repo = makeRepo(t, { 'db/migrations/0001_a.sql': SQL, 'db/migrations/0002_b.sql': SQL, 'db/migrations/0003_c.sql': SQL });
@@ -47,13 +53,13 @@ test('with no edits only the new migrations are linted; none new is a pass with 
   branch(repo);
   const none = history(repo);
   assert.equal(none.code, 0);
-  assert.equal(none.json.files, 0);
+  assert.equal(none.json!.files, 0);
   assert.match(lintCli(['--history', '--repo', repo], { cwd: repo }).out, /no new migrations since/);
   put(repo, 'db/migrations/0002_b.sql', 'ALTER TABLE t DROP COLUMN c;\n');
   commitAll(repo);
   const r = history(repo);
   assert.equal(r.code, 1);
-  assert.equal(r.json.files, 1);
+  assert.equal(r.json!.files, 1);
   assert.ok(r.rules.some((x) => x.startsWith('drop-column:') && x.endsWith('0002_b.sql')));
 });
 
@@ -75,7 +81,7 @@ test('lenient runners (dbmate) warn about order instead of failing; graph runner
   branch(repo);
   put(repo, 'db/migrations/0002_late.sql', SQL);
   commitAll(repo);
-  const level = (extra) => history(repo, ...extra).json.findings.find((f) => f.rule === 'out-of-order')?.level;
+  const level = (extra: string[]) => history(repo, ...extra).json!.findings.find((f) => f.rule === 'out-of-order')?.level;
   assert.equal(level(['--runner', 'dbmate']), 'warning');
   assert.equal(level(['--runner', 'django']), undefined);
   assert.equal(level(['--runner', 'alembic']), undefined);
@@ -204,8 +210,8 @@ test('a shallow clone is exit 2 with the fix, never a silent pass', (t) => {
   git(clone, 'checkout', '-q', 'feature');
   const r = history(clone);
   assert.equal(r.code, 2);
-  assert.match(r.json.error.message, /shallow clone/);
-  assert.match(r.json.error.message, /fetch-depth: 0/);
+  assert.match(r.json!.error.message, /shallow clone/);
+  assert.match(r.json!.error.message, /fetch-depth: 0/);
   const full = join(clones, 'full');
   git(clones, 'clone', '-q', '--no-single-branch', pathToFileURL(origin).href, full);
   git(full, 'checkout', '-q', 'feature');
@@ -232,7 +238,7 @@ test('history failures are exit 2: not a repository, unknown base, no base branc
   git(repo, 'branch', '-m', 'trunk');
   const r = history(repo);
   assert.equal(r.code, 2);
-  assert.match(r.json.error.message, /no base branch/);
+  assert.match(r.json!.error.message, /no base branch/);
 });
 
 test('tables created by an earlier new migration of the branch are not "existing"', (t) => {
@@ -243,26 +249,26 @@ test('tables created by an earlier new migration of the branch are not "existing
   commitAll(repo);
   const r = history(repo, '--runner', 'flyway');
   assert.deepEqual(
-    r.json.findings.map((f) => f.rule),
+    r.json!.findings.map((f) => f.rule),
     [],
   );
   rmSync(join(repo, 'db/migrations/0002_orders.sql'));
   put(repo, 'db/migrations/0002_orders.sql', 'SELECT 1;\n');
-  assert.ok(history(repo, '--runner', 'flyway').json.findings.some((f) => f.rule === 'index-without-concurrently'));
+  assert.ok(history(repo, '--runner', 'flyway').json!.findings.some((f) => f.rule === 'index-without-concurrently'));
 });
 
 test('new migrations that are all non-SQL are exit 2, never a pass with a "no new migrations" note', (t) => {
   for (const [files, fresh] of [
     [{ 'manage.py': '', 'app/migrations/0001_initial.py': '#\n' }, 'app/migrations/0002_b.py'],
     [{ 'config/application.rb': '', 'db/migrate/20260101000000_a.rb': '#\n' }, 'db/migrate/20260201000000_b.rb'],
-  ]) {
+  ] as [Record<string, string>, string][]) {
     const repo = makeRepo(t, files);
     branch(repo);
     put(repo, fresh, '#\n');
     commitAll(repo);
     const r = history(repo);
     assert.equal(r.code, 2, r.out);
-    assert.match(r.json.error.message, /none is SQL/);
+    assert.match(r.json!.error.message, /none is SQL/);
     assert.ok(!/no new migrations/.test(r.out));
   }
 });
@@ -310,13 +316,13 @@ test('Liquibase without liquibase.properties: a master changelog that includes o
 });
 
 test('dbmate recognised from its markers is lenient: an older new migration is a warning', (t) => {
-  const dbmate = (n) => `-- migrate:up\nCREATE TABLE t${n} (id int);\n-- migrate:down\nDROP TABLE t${n};\n`;
+  const dbmate = (n: number) => `-- migrate:up\nCREATE TABLE t${n} (id int);\n-- migrate:down\nDROP TABLE t${n};\n`;
   const repo = makeRepo(t, { 'db/migrations/20260101000000_a.sql': dbmate(1), 'db/migrations/20260301000000_c.sql': dbmate(3) });
   branch(repo);
   put(repo, 'db/migrations/20260201000000_b.sql', dbmate(2));
   commitAll(repo);
   const r = history(repo);
-  assert.equal(r.json.findings.find((f) => f.rule === 'out-of-order').level, 'warning');
+  assert.equal(r.json!.findings.find((f) => f.rule === 'out-of-order')!.level, 'warning');
   assert.equal(r.code, 0, r.out);
 });
 
@@ -326,7 +332,7 @@ test('Rails migrations are lenient: an older timestamp is a warning', (t) => {
   put(repo, 'db/migrate/20260201000000_b.rb', '#\n');
   commitAll(repo);
   const r = historyWith(repo, 'SELECT 1;\n', '-');
-  assert.equal(r.json.findings.find((f) => f.rule === 'out-of-order').level, 'warning');
+  assert.equal(r.json!.findings.find((f) => f.rule === 'out-of-order')!.level, 'warning');
   assert.equal(r.code, 0, r.out);
 });
 
@@ -337,7 +343,7 @@ test('finding paths are relative to the working directory for history and lint f
   put(repo, 'db/migrations/0002_b.sql', 'DROP TABLE t;\n');
   commitAll(repo);
   const r = lintCli(['--history', '--repo', repo, '--format', 'json', '--runner', 'flyway'], { cwd: join(repo, 'db') });
-  const files = JSON.parse(r.out).findings.map((f) => f.file);
+  const files: string[] = JSON.parse(r.out).findings.map((f: { file: string }) => f.file);
   assert.ok(files.includes('migrations/0001_a.sql'), files.join());
   assert.ok(files.includes('migrations/0002_b.sql'), files.join());
   assert.ok(files.every((f) => f.startsWith('migrations/')));

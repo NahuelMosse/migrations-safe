@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { FIXTURES, put, rehearseCli, scratch } from './helpers.mjs';
+import { FIXTURES, put, rehearseCli, scratch } from './helpers.mts';
 
 const SEED = join(FIXTURES, 'seed-sqlite.sql');
 const REBUILD_DROPPING_PRIORITY = `PRAGMA foreign_keys=OFF;
@@ -146,7 +146,7 @@ test('the original database is never changed', (t) => {
   const file = put(dir, '0001_x.sql', 'DROP TABLE notes;\n');
   assert.equal(rehearseCli([path, file]).code, 1);
   const after = new DatabaseSync(path, { readOnly: true });
-  assert.equal(after.prepare('SELECT count(*) AS n FROM notes').get().n, 1);
+  assert.equal(after.prepare('SELECT count(*) AS n FROM notes').get()!.n, 1);
   after.close();
 });
 

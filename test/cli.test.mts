@@ -3,9 +3,15 @@ import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runLintCli } from '../skills/migrations-safe/scripts/lib/lint-cli.mjs';
-import { LINT, REHEARSE, SKILL, lintCli, node, put, rehearseCli, scratch } from './helpers.mjs';
+import { LINT, REHEARSE, SKILL, lintCli, node, put, rehearseCli, scratch } from './helpers.mts';
 
 const BAD = 'ALTER TABLE orders DROP COLUMN note;\n';
+
+interface JsonFinding {
+  rule: string;
+  file: string;
+  message: string;
+}
 
 test('--help exits 0 and prints usage; unknown options and bad values exit 2', () => {
   assert.equal(lintCli(['--help']).code, 0);
@@ -100,7 +106,7 @@ test('SARIF 2.1.0 output carries rule, level and location', (t) => {
   assert.equal(result.ruleId, 'drop-column');
   assert.equal(result.level, 'error');
   assert.equal(result.locations[0].physicalLocation.region.startLine, 1);
-  assert.ok(sarif.runs[0].tool.driver.rules.some((r) => r.id === 'drop-column'));
+  assert.ok(sarif.runs[0].tool.driver.rules.some((r: { id: string }) => r.id === 'drop-column'));
   const failed = JSON.parse(lintCli(['--format', 'sarif', '--bogus', 'x']).out);
   assert.equal(failed.runs[0].invocations[0].executionSuccessful, false);
 });
@@ -114,7 +120,7 @@ test('GitHub workflow annotations', (t) => {
 });
 
 test('an unexpected crash is exit 2, not 1', () => {
-  const lines = [];
+  const lines: string[] = [];
   const code = runLintCli(['-h'], {
     out: () => {
       throw new Error('boom');
@@ -140,7 +146,7 @@ test('the CLIs run when invoked through a symlink or junction', (t) => {
   try {
     symlinkSync(LINT, join(dir, 'lint-link.mjs'), 'file');
   } catch (e) {
-    if (e.code !== 'EPERM') throw e;
+    if ((e as NodeJS.ErrnoException).code !== 'EPERM') throw e;
     return;
   }
   assert.equal(node(join(dir, 'lint-link.mjs'), [bad]).code, 1);
@@ -165,18 +171,18 @@ test('missing-down: only for runners that have downs', (t) => {
   put(prisma, 'prisma/migrations/20260301000000_a/migration.sql', 'CREATE TABLE a (id int);\n');
   const p = JSON.parse(lintCli([join(prisma, 'prisma/migrations'), '--format', 'json']).out);
   assert.deepEqual(
-    p.findings.map((f) => f.rule),
+    p.findings.map((f: JsonFinding) => f.rule),
     [],
   );
 
   const raw = scratch(t);
   put(raw, '0001_a.sql', 'CREATE TABLE a (id int);\n');
   assert.deepEqual(
-    JSON.parse(lintCli([raw, '--format', 'json']).out).findings.map((f) => f.rule),
+    JSON.parse(lintCli([raw, '--format', 'json']).out).findings.map((f: JsonFinding) => f.rule),
     ['missing-down'],
   );
   assert.deepEqual(
-    JSON.parse(lintCli([raw, '--runner', 'flyway', '--format', 'json']).out).findings.map((f) => f.rule),
+    JSON.parse(lintCli([raw, '--runner', 'flyway', '--format', 'json']).out).findings.map((f: JsonFinding) => f.rule),
     [],
   );
 });
@@ -189,7 +195,7 @@ test('Prisma project: a CREATE INDEX on an existing table fails the run with no 
   const r = lintCli([join(dir, 'prisma/migrations'), '--format', 'json']);
   assert.equal(r.code, 1);
   assert.deepEqual(
-    JSON.parse(r.out).findings.map((f) => f.rule),
+    JSON.parse(r.out).findings.map((f: JsonFinding) => f.rule),
     ['index-without-concurrently'],
   );
 });
@@ -198,7 +204,7 @@ test('dialect comes from migration_lock.toml and from the syntax', (t) => {
   const dir = scratch(t);
   put(dir, 'prisma/migrations/migration_lock.toml', 'provider = "mysql"\n');
   put(dir, 'prisma/migrations/20260301000000_a/migration.sql', 'ALTER TABLE t DROP COLUMN c;\n');
-  const rules = (args) => JSON.parse(lintCli([...args, '--format', 'json']).out).findings.map((f) => f.rule);
+  const rules = (args: string[]) => JSON.parse(lintCli([...args, '--format', 'json']).out).findings.map((f: JsonFinding) => f.rule);
   assert.ok(rules([join(dir, 'prisma/migrations')]).includes('mysql-no-algorithm'));
   assert.ok(!rules([join(dir, 'prisma/migrations'), '--dialect', 'postgres']).includes('mysql-no-algorithm'));
   const loose = put(dir, 'loose/x.sql', 'ALTER TABLE t MODIFY COLUMN c int;\n');
@@ -232,9 +238,9 @@ test('a SQLite rebuild in a folder is compared with the table as earlier migrati
   );
   const r = lintCli([join(dir, 'prisma/migrations'), '--format', 'json']);
   assert.equal(r.code, 1);
-  const f = JSON.parse(r.out).findings;
+  const f: JsonFinding[] = JSON.parse(r.out).findings;
   assert.deepEqual(f.map((x) => x.rule).sort(), ['rebuild-drops-column', 'transaction-conflict']);
-  assert.match(f.find((x) => x.rule === 'rebuild-drops-column').message, /priority/);
+  assert.match(f.find((x) => x.rule === 'rebuild-drops-column')!.message, /priority/);
   const withSchema = lintCli([
     join(dir, 'prisma/migrations/20260302000000_redefine/migration.sql'),
     '--schema',
@@ -273,14 +279,14 @@ test('--schema applies to stdin as well', (t) => {
     '',
   ].join('\n');
   const r = lintCli(['-', '--dialect', 'sqlite', '--schema', schema, '--format', 'json'], { input: rebuild });
-  assert.ok(JSON.parse(r.out).findings.some((f) => f.rule === 'rebuild-drops-column'));
+  assert.ok(JSON.parse(r.out).findings.some((f: JsonFinding) => f.rule === 'rebuild-drops-column'));
   const without = lintCli(['-', '--dialect', 'sqlite', '--format', 'json'], { input: rebuild });
-  assert.ok(!JSON.parse(without.out).findings.some((f) => f.rule === 'rebuild-drops-column'));
+  assert.ok(!JSON.parse(without.out).findings.some((f: JsonFinding) => f.rule === 'rebuild-drops-column'));
 });
 
 test('goose and dbmate markers on stdin select the runner, so no-transaction files pass', () => {
   const index = 'CREATE INDEX CONCURRENTLY i ON orders (a);\n';
-  const rules = (sql) => JSON.parse(lintCli(['-', '--format', 'json'], { input: sql }).out).findings.map((f) => f.rule);
+  const rules = (sql: string) => JSON.parse(lintCli(['-', '--format', 'json'], { input: sql }).out).findings.map((f: JsonFinding) => f.rule);
   assert.ok(rules(`-- +goose Up\n${index}`).includes('concurrently-in-transaction'));
   assert.ok(!rules(`-- +goose NO TRANSACTION\n-- +goose Up\n${index}-- +goose Down\nDROP INDEX i;\n`).includes('concurrently-in-transaction'));
   assert.ok(rules(`-- migrate:up\n${index}-- migrate:down\nDROP INDEX i;\n`).includes('concurrently-in-transaction'));
@@ -292,7 +298,7 @@ test('Liquibase formatted SQL: a --rollback line is the down', (t) => {
   const dir = scratch(t);
   put(dir, 'with.sql', '--liquibase formatted sql\n--changeset ana:1\nCREATE TABLE a (id int);\n--rollback DROP TABLE a;\n');
   put(dir, 'without.sql', '--liquibase formatted sql\n--changeset ana:2\nCREATE TABLE b (id int);\n');
-  const f = JSON.parse(lintCli([dir, '--format', 'json']).out).findings;
+  const f: JsonFinding[] = JSON.parse(lintCli([dir, '--format', 'json']).out).findings;
   assert.deepEqual(
     f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`),
     ['missing-down:without.sql'],
@@ -306,7 +312,7 @@ test('Flyway reads executeInTransaction=false from the .conf next to a script', 
   put(dir, 'sql/V1__a.sql', sql);
   put(dir, 'sql/V2__b.sql', sql);
   put(dir, 'sql/V2__b.sql.conf', 'executeInTransaction=false\n');
-  const f = JSON.parse(lintCli([join(dir, 'sql'), '--format', 'json']).out).findings;
+  const f: JsonFinding[] = JSON.parse(lintCli([join(dir, 'sql'), '--format', 'json']).out).findings;
   assert.deepEqual(
     f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`),
     ['concurrently-in-transaction:V1__a.sql'],

@@ -9,7 +9,7 @@ import {
   serverVersionOrThrow,
   versionAtLeast,
 } from '../skills/migrations-safe/scripts/lib/server-version.mjs';
-import { lintCli, put, scratch } from './helpers.mjs';
+import { lintCli, put, scratch } from './helpers.mts';
 
 test('the dialect registry lists the six dialects', () => {
   assert.deepEqual(DIALECTS, ['postgres', 'sqlite', 'mysql', 'mssql', 'oracle', 'db2']);
@@ -35,17 +35,17 @@ test('sniffing: PostgreSQL syntax that looks like another product stays PostgreS
 });
 
 test('server versions: SQL Server by year or major, Oracle and Db2 by release', () => {
-  assert.equal(parseServerVersion('mssql', '2022-latest').major, 2022);
-  assert.equal(parseServerVersion('mssql', '2019-CU12-ubuntu-20.04').major, 2019);
-  assert.equal(parseServerVersion('mssql', '15.0.2000').major, 2019);
+  assert.equal(parseServerVersion('mssql', '2022-latest')!.major, 2022);
+  assert.equal(parseServerVersion('mssql', '2019-CU12-ubuntu-20.04')!.major, 2019);
+  assert.equal(parseServerVersion('mssql', '15.0.2000')!.major, 2019);
   assert.equal(parseServerVersion('mssql', 'banana'), null);
-  assert.equal(parseServerVersion('oracle', '23ai').major, 23);
-  assert.equal(parseServerVersion('oracle', '12.1').minor, 1);
-  assert.equal(parseServerVersion('oracle', '19-slim').major, 19);
-  assert.equal(parseServerVersion('db2', '11.5.9.0').minor, 5);
+  assert.equal(parseServerVersion('oracle', '23ai')!.major, 23);
+  assert.equal(parseServerVersion('oracle', '12.1')!.minor, 1);
+  assert.equal(parseServerVersion('oracle', '19-slim')!.major, 19);
+  assert.equal(parseServerVersion('db2', '11.5.9.0')!.minor, 5);
   assert.equal(parseServerVersion('db2', 'latest'), null);
-  assert.ok(versionAtLeast(parseServerVersion('oracle', '12'), 12, 1));
-  assert.ok(!versionAtLeast(parseServerVersion('oracle', '11.2'), 12, 1));
+  assert.ok(versionAtLeast(parseServerVersion('oracle', '12')!, 12, 1));
+  assert.ok(!versionAtLeast(parseServerVersion('oracle', '11.2')!, 12, 1));
   assert.throws(() => serverVersionOrThrow('mssql', 'nope'), /unknown SQL Server version/);
   assert.deepEqual(DEFAULT_EDITION, { mssql: 'standard', oracle: 'se2' });
 });
@@ -60,9 +60,9 @@ test('the server version of a project is read from its compose file, per dialect
   );
   const sub = join(dir, 'db');
   put(dir, 'db/0001.sql', 'SELECT 1;');
-  assert.equal(projectServerVersion(sub, 'mssql').version.major, 2019);
-  assert.equal(projectServerVersion(sub, 'oracle').version.major, 23);
-  assert.equal(projectServerVersion(sub, 'db2').version.label, 'Db2 LUW 11.5');
+  assert.equal(projectServerVersion(sub, 'mssql')!.version.major, 2019);
+  assert.equal(projectServerVersion(sub, 'oracle')!.version.major, 23);
+  assert.equal(projectServerVersion(sub, 'db2')!.version.label, 'Db2 LUW 11.5');
   assert.equal(projectServerVersion(sub, 'mysql'), null);
   assert.equal(projectServerVersion(sub, 'postgres'), null);
 });
@@ -70,8 +70,8 @@ test('the server version of a project is read from its compose file, per dialect
 test('lint-cli: --server-version and --edition are validated and appear in the notes', (t) => {
   const dir = scratch(t);
   const f = put(dir, '0001.sql', '-- migration-lint: dialect mssql\nSELECT 1;\n');
-  const run = (...extra) => lintCli([f, '--format', 'json', ...extra]);
-  const notes = (r) => JSON.parse(r.out).notes.join('\n');
+  const run = (...extra: string[]) => lintCli([f, '--format', 'json', ...extra]);
+  const notes = (r: { out: string }) => JSON.parse(r.out).notes.join('\n');
   assert.match(notes(run()), /SQL Server rules assume SQL Server 2022 \(default.*\), standard edition, the conservative default/);
   assert.match(notes(run('--server-version', '2016', '--edition', 'enterprise')), /SQL Server 2016 \(--server-version\), enterprise edition, from --edition/);
   assert.equal(run('--edition', 'se2').code, 2);

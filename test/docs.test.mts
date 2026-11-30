@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import { RULES } from '../skills/migrations-safe/scripts/lib/rules.mjs';
 import { ENGINE_KINDS } from '../skills/migrations-safe/scripts/lib/rehearse-docker.mjs';
 import { DIALECTS, PROFILES, RUNNER_IDS } from '../skills/migrations-safe/scripts/lib/runners.mjs';
-import { FIXTURES, ROOT, SKILL, lintCli } from './helpers.mjs';
+import { FIXTURES, ROOT, SKILL, lintCli } from './helpers.mts';
 
-const read = (p) => readFileSync(p, 'utf8');
+const read = (p: string) => readFileSync(p, 'utf8');
 
 test('the rule table in references/rules.md is the rule registry', () => {
   const rows = [...read(join(SKILL, 'references/rules.md')).matchAll(/^\| `([a-z0-9-]+)` \| (error|warning) \|/gm)].map((m) => `${m[1]}:${m[2]}`);
@@ -15,7 +15,7 @@ test('the rule table in references/rules.md is the rule registry', () => {
 });
 
 // The rows of the README table whose second cell is an id in backticks: id -> the cells after it.
-const tableRows = (text, header) => {
+const tableRows = (text: string, header: string) => {
   const lines = text.slice(text.indexOf(header)).split('\n').slice(2);
   const rows = new Map();
   for (const line of lines) {
@@ -49,8 +49,8 @@ test('the README engine table lists every dialect and rehearsal engine', () => {
 
 test('SKILL.md: frontmatter, size, variables and links', () => {
   const text = read(join(SKILL, 'SKILL.md'));
-  const front = text.match(/^---\n([\s\S]*?)\n---\n/)[1];
-  const description = front.match(/^description: (.*)$/m)[1];
+  const front = text.match(/^---\n([\s\S]*?)\n---\n/)![1];
+  const description = front.match(/^description: (.*)$/m)![1];
   assert.ok(description.length <= 700, `description is ${description.length} chars`);
   assert.match(front, /^name: migrations-safe$/m);
   // the commands in the body use the quoted form; the allowlist must match both spellings
@@ -76,7 +76,7 @@ test('packaging files agree with each other', () => {
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.engines.node, '>=22.13');
-  for (const bin of Object.values(pkg.bin)) assert.ok(existsSync(join(ROOT, bin)), bin);
+  for (const bin of Object.values<string>(pkg.bin)) assert.ok(existsSync(join(ROOT, bin)), bin);
   assert.equal(plugin.name, 'migrations-safe');
   assert.equal(plugin.version, pkg.version);
   assert.equal(plugin.license, 'MIT');
@@ -109,18 +109,18 @@ test('every eval case has a prompt and a grader', () => {
       const yaml = read(caseFile);
       assert.match(yaml, /^schema_version: "1\.1"$/m);
       assert.match(yaml, new RegExp(`^name: ${c.name}$`, 'm'));
-      assert.ok(existsSync(join(dir, c.name, yaml.match(/scaffold_script: (\S+)/)[1])), `${c.name} scaffold`);
+      assert.ok(existsSync(join(dir, c.name, yaml.match(/scaffold_script: (\S+)/)![1])), `${c.name} scaffold`);
     }
     for (const g of graders) assert.match(read(join(dir, c.name, 'graders', g)), /^---\ntype: (tool_used|llm)\n/);
   }
 });
 
-const rulesOf = (dir, extra = []) => {
+const rulesOf = (dir: string, extra: string[] = []) => {
   const r = lintCli([join(FIXTURES, dir), '--format', 'json', ...extra]);
   return {
     code: r.code,
     found: JSON.parse(r.out)
-      .findings.map((f) => `${f.level}:${f.rule}`)
+      .findings.map((f: { level: string; rule: string }) => `${f.level}:${f.rule}`)
       .sort(),
   };
 };
