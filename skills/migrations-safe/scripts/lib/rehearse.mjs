@@ -29,15 +29,23 @@ const snapshot = (db) => {
         const counts = cols.length ? db.prepare(`SELECT count(*) AS n${cols.map(per).join('')} FROM ${q(name)}`).get() : { n: 0 };
         tables.set(name, {
             rows: Number(counts.n),
-            columns: new Map(cols.map((c, i) => [c.name, {
-                    type: c.type, notnull: c.notnull === 1, nonNull: Number(counts[`c${i}`]),
+            columns: new Map(cols.map((c, i) => [
+                c.name,
+                {
+                    type: c.type,
+                    notnull: c.notnull === 1,
+                    nonNull: Number(counts[`c${i}`]),
                     fingerprint: [counts[`d${i}`], counts[`l${i}`], counts[`lo${i}`], counts[`hi${i}`]].join('|'),
-                }])),
+                },
+            ])),
         });
     }
     return tables;
 };
-const orphanKeys = (db) => new Set(db.prepare('PRAGMA foreign_key_check').all().map((r) => `${r.table}|${r.rowid}|${r.parent}|${r.fkid}`));
+const orphanKeys = (db) => new Set(db
+    .prepare('PRAGMA foreign_key_check')
+    .all()
+    .map((r) => `${r.table}|${r.rowid}|${r.parent}|${r.fkid}`));
 // What changed between two snapshots: lines to print, and the losses among them.
 export const diff = (before, after, kind, allowLoss) => {
     const lines = [];
@@ -97,7 +105,12 @@ export const partFor = (file, kind, dialect = 'sqlite') => {
     const parsed = parse(decodeSql(readFileSync(file)), { dialect });
     if (kind === 'up')
         return { sql: parsed.upSql, markers: parsed.markers, statements: parsed.statements.length };
-    return { sql: parsed.hasDownSection ? parsed.downSql : parsed.upSql, markers: parsed.markers, statements: parsed.statements.length, hasDown: parsed.hasDownSection };
+    return {
+        sql: parsed.hasDownSection ? parsed.downSql : parsed.upSql,
+        markers: parsed.markers,
+        statements: parsed.statements.length,
+        hasDown: parsed.hasDownSection,
+    };
 };
 // opts: { source, ups, downs (array of files, 'sections' for the down sections of the ups, or null),
 //         runner, foreignKeys ('on'|'off'|null), allowLoss: [] }. Returns { code, lines }.
@@ -116,7 +129,9 @@ export const rehearse = async (opts, print) => {
             if (!partFor(f, 'down').hasDown)
                 throw new RehearsalUsageError(`${f} has no down section: pass the down files after --down`);
     const DatabaseSync = await loadSqlite();
-    const detected = opts.runner ? { id: opts.runner, evidence: '--runner' } : detectRunner(ups[0], { markers: partFor(ups[0], 'up').markers, fileName: ups[0].split(/[\\/]/).at(-1) });
+    const detected = opts.runner
+        ? { id: opts.runner, evidence: '--runner' }
+        : detectRunner(ups[0], { markers: partFor(ups[0], 'up').markers, fileName: ups[0].split(/[\\/]/).at(-1) });
     const profile = profileOf(detected.id);
     const foreignKeys = opts.foreignKeys ?? profile.foreignKeys;
     const allowLoss = new Set(opts.allowLoss ?? []);
@@ -160,7 +175,9 @@ export const rehearse = async (opts, print) => {
                     try {
                         db.exec('ROLLBACK');
                     }
-                    catch { /* the failure already closed the transaction */ }
+                    catch {
+                        /* the failure already closed the transaction */
+                    }
                 }
                 failed++;
                 print(`FAILED  ${kind.padEnd(4)} ${file}: ${e.message}`);

@@ -181,10 +181,17 @@ test('a dropped fully populated column is a loss even when a new NOT NULL DEFAUL
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /lost: tasks\.priority dropped with 3 non-NULL value/);
   assert.ok(!/renamed/.test(r.out));
-  const rebuild = put(dir, '0002_rebuild.sql', [
-    "CREATE TABLE new_tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open');",
-    'INSERT INTO new_tasks (id, title) SELECT id, title FROM tasks;',
-    'DROP TABLE tasks;', 'ALTER TABLE new_tasks RENAME TO tasks;', ''].join('\n'));
+  const rebuild = put(
+    dir,
+    '0002_rebuild.sql',
+    [
+      "CREATE TABLE new_tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open');",
+      'INSERT INTO new_tasks (id, title) SELECT id, title FROM tasks;',
+      'DROP TABLE tasks;',
+      'ALTER TABLE new_tasks RENAME TO tasks;',
+      '',
+    ].join('\n'),
+  );
   const second = rehearseCli([seed, rebuild]);
   assert.equal(second.code, 1, second.out);
   assert.match(second.out, /priority/);

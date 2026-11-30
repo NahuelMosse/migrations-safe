@@ -5,8 +5,19 @@
 import { ident, name, splitTopLevel, stripLiterals } from './parse.mjs';
 
 export type MssqlEdition = 'standard' | 'enterprise' | 'azure';
-export interface TsqlColumn { column: string; type: string; length: 'max' | number | null; nullable: boolean; collation: string | null }
-export interface SpRename { kind: 'column' | 'object'; table: string; from: string | undefined; to: string }
+export interface TsqlColumn {
+  column: string;
+  type: string;
+  length: 'max' | number | null;
+  nullable: boolean;
+  collation: string | null;
+}
+export interface SpRename {
+  kind: 'column' | 'object';
+  table: string;
+  from: string | undefined;
+  to: string;
+}
 
 export const isEnterprise = (edition: string | null | undefined): boolean => edition === 'enterprise' || edition === 'azure';
 export const ONLINE_ON = /\bonline\s*=\s*on\b/i;
@@ -16,7 +27,8 @@ export const WAIT_AT_LOW_PRIORITY = /\bwait_at_low_priority\b/i;
 export const ONLINE_ALTER_COLUMN_YEAR = 2016;
 
 // Words that start an ALTER TABLE action; anything else after a comma continues the previous ADD or DROP COLUMN.
-const ACTION_START = /^(?:add|drop|alter|with|set|check|nocheck|enable|disable|switch|rebuild|reorganize|trigger|no|lock_escalation|change_tracking|sparse|on|partition|data_deletion|system_versioning)\b/i;
+const ACTION_START =
+  /^(?:add|drop|alter|with|set|check|nocheck|enable|disable|switch|rebuild|reorganize|trigger|no|lock_escalation|change_tracking|sparse|on|partition|data_deletion|system_versioning)\b/i;
 
 // `ADD a int, b int` and `DROP COLUMN a, b` list their elements without repeating the verb.
 export const normalizeTsqlActions = (actions: string[]): string[] => {
@@ -41,9 +53,16 @@ export const defaultOf = (def: string): { present: boolean; constant: boolean } 
   return m ? { present: true, constant: !VOLATILE.test(m[1]) } : { present: false, constant: true };
 };
 
-export const CREATE_INDEX = new RegExp(String.raw`^create\s+(?:unique\s+)?(?:(?:non)?clustered\s+)?(?:(?:non)?clustered\s+)?(?:columnstore\s+)?index\s+(?:${ident})\s+on\s+(${ident})`, 'i');
-export const ALTER_INDEX = new RegExp(String.raw`^alter\s+index\s+(?:${ident}|all)\s+on\s+(${ident})\s+(rebuild|reorganize|disable|set|resume|abort|pause)\b`, 'i');
-const SP_RENAME = /^exec(?:ute)?\s+(?:sys\.)?sp_rename\s+(?:@objname\s*=\s*)?N?'([^']*)'\s*,\s*(?:@newname\s*=\s*)?N?'([^']*)'(?:\s*,\s*(?:@objtype\s*=\s*)?N?'(\w+)')?/i;
+export const CREATE_INDEX = new RegExp(
+  String.raw`^create\s+(?:unique\s+)?(?:(?:non)?clustered\s+)?(?:(?:non)?clustered\s+)?(?:columnstore\s+)?index\s+(?:${ident})\s+on\s+(${ident})`,
+  'i',
+);
+export const ALTER_INDEX = new RegExp(
+  String.raw`^alter\s+index\s+(?:${ident}|all)\s+on\s+(${ident})\s+(rebuild|reorganize|disable|set|resume|abort|pause)\b`,
+  'i',
+);
+const SP_RENAME =
+  /^exec(?:ute)?\s+(?:sys\.)?sp_rename\s+(?:@objname\s*=\s*)?N?'([^']*)'\s*,\s*(?:@newname\s*=\s*)?N?'([^']*)'(?:\s*,\s*(?:@objtype\s*=\s*)?N?'(\w+)')?/i;
 
 const parts = (qualified: string): string[] => qualified.split('.').map((p: string) => p.replace(/^\[|\]$/g, '').replace(/^"|"$/g, ''));
 
@@ -73,8 +92,11 @@ export const tsqlColumn = (def: string): TsqlColumn | null => {
   const collation = rest.match(/\bcollate\s+([\w]+)/i)?.[1]?.toLowerCase() ?? null;
   const notNull = /\bnot\s+null\b/i.test(rest) || /\bprimary\s+key\b/i.test(rest);
   return {
-    column: name(m[1]), type: m[2].toLowerCase(), length: m[3] === undefined ? null : /^max$/i.test(m[3]) ? 'max' : Number(m[3]),
-    nullable: !notNull, collation,
+    column: name(m[1]),
+    type: m[2].toLowerCase(),
+    length: m[3] === undefined ? null : /^max$/i.test(m[3]) ? 'max' : Number(m[3]),
+    nullable: !notNull,
+    collation,
   };
 };
 
@@ -89,9 +111,15 @@ export const learnTsql = (text: string, defs: Map<string, TsqlColumn>): void => 
     const table = name(create[1]);
     for (const key of [...defs.keys()].filter((k) => k.startsWith(`${table}.`))) defs.delete(key);
     const elements = splitTopLevel(create[2]);
-    for (const el of elements.filter((e) => !NOT_A_COLUMN.test(e))) { const c = tsqlColumn(el); if (c) defs.set(`${table}.${c.column}`, c); }
+    for (const el of elements.filter((e) => !NOT_A_COLUMN.test(e))) {
+      const c = tsqlColumn(el);
+      if (c) defs.set(`${table}.${c.column}`, c);
+    }
     for (const el of elements.filter((e) => /^(?:constraint\s+\S+\s+)?primary\s+key\b/i.test(e)))
-      for (const col of (el.match(/\(([^)]*)\)/)?.[1] ?? '').split(',')) { const c = defs.get(`${table}.${name(col.trim().split(/\s+/)[0])}`); if (c) c.nullable = false; }
+      for (const col of (el.match(/\(([^)]*)\)/)?.[1] ?? '').split(',')) {
+        const c = defs.get(`${table}.${name(col.trim().split(/\s+/)[0])}`);
+        if (c) c.nullable = false;
+      }
     return;
   }
   const alter = text.match(new RegExp(String.raw`^alter\s+table\s+(${ident})\s+(.*)$`, 'is'));
@@ -118,7 +146,8 @@ export const widenOnlyProblem = (prev: TsqlColumn, next: TsqlColumn | null): str
   if (!GROWS_IN_PLACE.has(next.type)) return `${next.type} is a fixed-size type`;
   if (prev.length === null || next.length === null) return 'a length is not stated';
   if (next.length === 'max' && prev.length !== 'max') return `${prev.type}(${prev.length}) to ${next.type}(max) moves the values to LOB storage`;
-  if (prev.length !== 'max' && next.length !== 'max' && next.length < prev.length) return `the length shrinks from ${prev.length} to ${next.length}, which scans the data`;
+  if (prev.length !== 'max' && next.length !== 'max' && next.length < prev.length)
+    return `the length shrinks from ${prev.length} to ${next.length}, which scans the data`;
   if (prev.length === 'max' && next.length !== 'max') return `${prev.type}(max) shrinks to ${next.type}(${next.length}), which scans the data`;
   if (prev.nullable !== next.nullable) return `nullability changes to ${next.nullable ? 'NULL' : 'NOT NULL'}`;
   if (prev.collation !== next.collation) return `the collation changes (an ALTER COLUMN without COLLATE resets it to the database default)`;

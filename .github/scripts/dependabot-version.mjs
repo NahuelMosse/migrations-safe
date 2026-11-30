@@ -15,8 +15,9 @@ const SHIPPED = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
 const before = JSON.parse(git('show', `${base}:package.json`));
 const after = JSON.parse(readFileSync('package.json', 'utf8'));
-const shippedChanged = SHIPPED.some((field) => JSON.stringify(before[field] ?? {}) !== JSON.stringify(after[field] ?? {}))
-  || git('diff', '--name-only', base, 'HEAD', '--', 'npm-shrinkwrap.json').trim() !== '';
+const shippedChanged =
+  SHIPPED.some((field) => JSON.stringify(before[field] ?? {}) !== JSON.stringify(after[field] ?? {})) ||
+  git('diff', '--name-only', base, 'HEAD', '--', 'npm-shrinkwrap.json').trim() !== '';
 
 if (!shippedChanged) {
   console.log('the update does not reach the published package: version unchanged');

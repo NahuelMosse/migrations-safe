@@ -8,7 +8,10 @@ export const INSTANT_ROW_VERSION_LIMIT = 64;
 export const INSTANT_ROW_VERSION_WARN = 56;
 // "8.0", "8.0.28", "8", "5.7", "mariadb-10.6", "mariadb:11". A missing minor or patch means the newest of the series.
 export const parseMysqlVersion = (text) => {
-    const m = String(text ?? '').trim().toLowerCase().match(/^(?:(mysql|mariadb)[-:\s]?)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?![\d.])/);
+    const m = String(text ?? '')
+        .trim()
+        .toLowerCase()
+        .match(/^(?:(mysql|mariadb)[-:\s]?)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?![\d.])/);
     if (!m)
         return null;
     const flavor = m[1] === 'mariadb' ? 'mariadb' : 'mysql';
@@ -62,7 +65,9 @@ export const colDef = (text) => {
         return null;
     const column = name(m[3] ?? m[1] ?? m[4]);
     return {
-        column, oldColumn: name(m[2] ?? m[1] ?? m[4]), type: m[5].toLowerCase().replace(/\s+/g, ''),
+        column,
+        oldColumn: name(m[2] ?? m[1] ?? m[4]),
+        type: m[5].toLowerCase().replace(/\s+/g, ''),
         nullable: !/\bnot null\b/i.test(stripLiterals(t)),
     };
 };
@@ -95,10 +100,15 @@ export const algorithmProblem = (action, algorithm, v, { addsPrimaryKey, fkCheck
             const moves = hasPosition(a) || /\b(?:character set|charset|collate)\s+\w/i.test(stripLiterals(a));
             if (before && now && !same) {
                 const what = before.type !== now.type ? `its type (${before.type} to ${now.type})` : 'its nullability';
-                return maria && atLeast(v, 10, 4) ? { why: `changing ${what} is not INSTANT on most MariaDB versions`, level: 'warning' } : err(`changing ${what} is not INSTANT, only the default, ENUM/SET members at the end and (8.0.28+) names are`);
+                return maria && atLeast(v, 10, 4)
+                    ? { why: `changing ${what} is not INSTANT on most MariaDB versions`, level: 'warning' }
+                    : err(`changing ${what} is not INSTANT, only the default, ENUM/SET members at the end and (8.0.28+) names are`);
             }
             if (!maria && !same && !renameOnly)
-                return { why: 'cannot tell whether only the default changes (a type, nullability, charset or position change is not INSTANT): the earlier definition of the column is not in the files read', level: 'warning' };
+                return {
+                    why: 'cannot tell whether only the default changes (a type, nullability, charset or position change is not INSTANT): the earlier definition of the column is not in the files read',
+                    level: 'warning',
+                };
             if (!maria && same && moves)
                 return err('a character set, collation or position change is not INSTANT');
         }
@@ -109,7 +119,10 @@ export const algorithmProblem = (action, algorithm, v, { addsPrimaryKey, fkCheck
         if (/^add (?:constraint \S+ )?foreign key\b/i.test(a) && !fkChecksOff)
             return err('adding a foreign key with foreign_key_checks=1 only works with ALGORITHM=COPY');
         if (/^convert to\b/i.test(a) && !maria)
-            return { why: 'CONVERT TO CHARACTER SET runs INPLACE only when no text column is indexed and the change is utf8mb3 to utf8mb4; otherwise the server asks for COPY', level: 'warning' };
+            return {
+                why: 'CONVERT TO CHARACTER SET runs INPLACE only when no text column is indexed and the change is utf8mb3 to utf8mb4; otherwise the server asks for COPY',
+                level: 'warning',
+            };
     }
     return null;
 };
@@ -121,7 +134,12 @@ export const enumOf = (text) => {
     if (!m)
         return null;
     const members = [...m[5].matchAll(/'((?:[^'\\]|\\.|'')*)'/g)].map((x) => x[1]);
-    return { column: name(m[1] ?? m[2] ?? m[3]), kind: m[4].toLowerCase() === 'set' ? 'set' : 'enum', members, nullable: !/\bnot null\b/i.test(stripLiterals(text)) };
+    return {
+        column: name(m[1] ?? m[2] ?? m[3]),
+        kind: m[4].toLowerCase() === 'set' ? 'set' : 'enum',
+        members,
+        nullable: !/\bnot null\b/i.test(stripLiterals(text)),
+    };
 };
 export const storageBytes = (e) => {
     if (e.kind === 'enum')
@@ -143,7 +161,9 @@ export const enumChange = (before, after) => {
 const CREATE_BODY = new RegExp(String.raw `^create (?:temp(?:orary)? )?table (?:if not exists )?(${ident})\s*\((.*)\)[^)]*$`, 'is');
 // Leading column of an index (or key, unique, primary key, foreign key) definition, or null.
 export const indexedColumn = (def) => {
-    const m = def.trim().match(/^(?:add\s+)?(?:constraint\s+(?:\S+\s+)?)?(?:primary key|unique(?:\s+(?:key|index))?|fulltext(?:\s+(?:key|index))?|spatial(?:\s+(?:key|index))?|key|index|foreign key)\b[^()]*\(\s*([^),\s(]+)/i);
+    const m = def
+        .trim()
+        .match(/^(?:add\s+)?(?:constraint\s+(?:\S+\s+)?)?(?:primary key|unique(?:\s+(?:key|index))?|fulltext(?:\s+(?:key|index))?|spatial(?:\s+(?:key|index))?|key|index|foreign key)\b[^()]*\(\s*([^),\s(]+)/i);
     return m ? name(m[1]) : null;
 };
 // The ENUM/SET and other columns, and the leading columns of every index, a CREATE TABLE declares.
@@ -182,8 +202,8 @@ export const instantStatement = (actions, algo, v) => {
     const instantKinds = real.every((a) => isAddColumn(a) || /^drop column\b/i.test(a) || /^rename column\b/i.test(a) || /^alter (?:column )?\S+ (?:set default|drop default)\b/i.test(a));
     return instantKinds && real.some((a) => isAddColumn(a) || /^drop column\b/i.test(a)) && (algo === 'instant' || algo === undefined);
 };
-export const rebuildsTable = (actions, algo) => actions.some((a) => /^(?:force|engine\s*=\s*innodb|row_format|key_block_size|(?:add|drop) primary key)\b/i.test(a))
-    || ((algo === 'inplace' || algo === 'copy') && actions.some((a) => isAddColumn(a) || /^drop column\b/i.test(a)));
+export const rebuildsTable = (actions, algo) => actions.some((a) => /^(?:force|engine\s*=\s*innodb|row_format|key_block_size|(?:add|drop) primary key)\b/i.test(a)) ||
+    ((algo === 'inplace' || algo === 'copy') && actions.some((a) => isAddColumn(a) || /^drop column\b/i.test(a)));
 // Records the columns, ENUMs, indexes and instant row versions the actions of an ALTER leave behind; returns the
 // table's instant row-version count when this statement added one, else null.
 export const learnActions = (table, actions, { enums, indexed, defs, instantVersions }, v) => {

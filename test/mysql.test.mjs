@@ -95,7 +95,11 @@ test('mysql-charset-conversion: CONVERT TO and column charset or collation chang
 
 test('mysql-enum-change: append is fine, reorder and storage growth are not, unknown is a warning', () => {
   // the definition comes from an earlier migration (the table is not new in the file that changes it)
-  const earlier = (create) => { const shared = { enums: new Map(), indexed: new Map(), instantVersions: new Map() }; my(create, shared); return shared; };
+  const earlier = (create) => {
+    const shared = { enums: new Map(), indexed: new Map(), instantVersions: new Map() };
+    my(create, shared);
+    return shared;
+  };
   const create = "CREATE TABLE t (id int, status ENUM('a','b','c'), tags SET('x','y'));";
   const alter = (def) => `${SET}ALTER TABLE t MODIFY COLUMN ${def}, ALGORITHM=INSTANT;`;
   const after = () => earlier(create);
@@ -112,7 +116,10 @@ test('mysql-enum-change: append is fine, reorder and storage growth are not, unk
   assert.equal(unknown.level, 'warning');
   assert.equal(findings(alter("status ENUM('b','a','c')"), { dialect: 'mysql', ...after() }).find((f) => f.rule === 'mysql-enum-change').level, 'error');
   // an ALTER that adds the column teaches the next one its members
-  lacks(`${SET}ALTER TABLE t ADD COLUMN k ENUM('a','b'), ALGORITHM=INSTANT;\nALTER TABLE t MODIFY COLUMN k ENUM('a','b','c'), ALGORITHM=INSTANT;`, 'mysql-enum-change');
+  lacks(
+    `${SET}ALTER TABLE t ADD COLUMN k ENUM('a','b'), ALGORITHM=INSTANT;\nALTER TABLE t MODIFY COLUMN k ENUM('a','b','c'), ALGORITHM=INSTANT;`,
+    'mysql-enum-change',
+  );
   has(`${SET}ALTER TABLE t CHANGE COLUMN k kind ENUM('a','b'), ALGORITHM=COPY;`, 'mysql-enum-change');
 });
 
@@ -170,7 +177,11 @@ test('rules of other dialects are not applied to PostgreSQL', () => {
 
 test('--mysql-version changes the findings and the note names the version and where it came from', (t) => {
   const dir = scratch(t);
-  put(dir, 'migrations/0001_add.sql', `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`t\` ADD COLUMN \`c\` int NULL AFTER \`b\`, ALGORITHM=INSTANT;\n`);
+  put(
+    dir,
+    'migrations/0001_add.sql',
+    `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`t\` ADD COLUMN \`c\` int NULL AFTER \`b\`, ALGORITHM=INSTANT;\n`,
+  );
   const run = (...extra) => lintCli([join(dir, 'migrations'), '--format', 'json', ...extra]);
   const rules = (r) => JSON.parse(r.out).findings.map((f) => f.rule);
   assert.deepEqual(rules(run()), []);
@@ -187,11 +198,20 @@ test('the server version is read from a compose file or workflow next to the mig
   const dir = scratch(t);
   put(dir, '.git/HEAD', '');
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: mysql:8.0.28\n');
-  put(dir, 'db/migrations/0001_add.sql', '-- migration-lint: irreversible -- test\nSET SESSION lock_wait_timeout = 5;\nALTER TABLE `t` ADD COLUMN `c` int NULL AFTER `b`, ALGORITHM=INSTANT;\n');
+  put(
+    dir,
+    'db/migrations/0001_add.sql',
+    '-- migration-lint: irreversible -- test\nSET SESSION lock_wait_timeout = 5;\nALTER TABLE `t` ADD COLUMN `c` int NULL AFTER `b`, ALGORITHM=INSTANT;\n',
+  );
   const found = projectMysqlVersion(join(dir, 'db/migrations'));
   assert.equal(found.version.label, 'MySQL 8.0.28');
   const r = lintCli([join(dir, 'db/migrations'), '--format', 'json']);
-  assert.deepEqual(JSON.parse(r.out).findings.map((f) => f.rule).sort(), ['mysql-algorithm-unsupported', 'mysql-column-position']);
+  assert.deepEqual(
+    JSON.parse(r.out)
+      .findings.map((f) => f.rule)
+      .sort(),
+    ['mysql-algorithm-unsupported', 'mysql-column-position'],
+  );
   assert.match(JSON.parse(r.out).notes[0], /docker-compose\.yml/);
   // an explicit flag wins
   const flag = lintCli([join(dir, 'db/migrations'), '--format', 'json', '--mysql-version', '8.4']);
@@ -227,8 +247,18 @@ test('S4: error-level algorithm findings are limited to what the server really r
   // a default-only MODIFY runs INSTANT on MySQL 8.0.29+
   lacks(`${SET}ALTER TABLE t MODIFY a int NULL DEFAULT 5, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', t);
   // a type or nullability change does not, and the earlier definition makes it certain
-  assert.equal(level(`${SET}ALTER TABLE t MODIFY a bigint NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', afterCreate('CREATE TABLE t (id int, a int NULL);')), 'error');
-  assert.equal(level(`${SET}ALTER TABLE t MODIFY name varchar(50) NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', afterCreate('CREATE TABLE t (id int, name varchar(50) NOT NULL);')), 'error');
+  assert.equal(
+    level(`${SET}ALTER TABLE t MODIFY a bigint NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', afterCreate('CREATE TABLE t (id int, a int NULL);')),
+    'error',
+  );
+  assert.equal(
+    level(
+      `${SET}ALTER TABLE t MODIFY name varchar(50) NULL, ALGORITHM=INSTANT;`,
+      'mysql-algorithm-unsupported',
+      afterCreate('CREATE TABLE t (id int, name varchar(50) NOT NULL);'),
+    ),
+    'error',
+  );
   // without the earlier definition it is only a warning
   assert.equal(level(`${SET}ALTER TABLE t MODIFY a int NULL DEFAULT 5, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported'), 'warning');
   // CONVERT with INPLACE can run (unindexed utf8mb3 to utf8mb4): a warning, not an error
@@ -242,13 +272,21 @@ test('S4: error-level algorithm findings are limited to what the server really r
   lacks(`${SET}ALTER TABLE t CONVERT TO CHARACTER SET utf8mb4, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', maria);
   lacks(`${SET}ALTER TABLE t CONVERT TO CHARACTER SET utf8mb4, ALGORITHM=INPLACE;`, 'mysql-algorithm-unsupported', maria);
   // MariaDB 11.2+ copies online: the text must not say writes are blocked
-  const copy = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...maria }).find((f) => f.rule === 'mysql-drop-primary-key');
+  const copy = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...maria }).find(
+    (f) => f.rule === 'mysql-drop-primary-key',
+  );
   assert.match(copy.message, /online on MariaDB 11\.2\+/);
   assert.ok(!/writes are blocked/.test(copy.message));
-  const old = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...ver('mariadb-10.6') }).find((f) => f.rule === 'mysql-drop-primary-key');
+  const old = findings(`${SET}ALTER TABLE t DROP PRIMARY KEY, ALGORITHM=COPY;`, { dialect: 'mysql', ...ver('mariadb-10.6') }).find(
+    (f) => f.rule === 'mysql-drop-primary-key',
+  );
   assert.match(old.message, /writes are blocked/);
   // CHANGE with a type change and INSTANT is flagged
-  has(`${SET}ALTER TABLE t CHANGE COLUMN a a bigint NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', afterCreate('CREATE TABLE t (id int, a int NULL);'));
+  has(
+    `${SET}ALTER TABLE t CHANGE COLUMN a a bigint NULL, ALGORITHM=INSTANT;`,
+    'mysql-algorithm-unsupported',
+    afterCreate('CREATE TABLE t (id int, a int NULL);'),
+  );
 });
 
 test('S5: INSTANT cannot be combined with a LOCK clause (ERROR 1221), and the no-algorithm advice says so', () => {
@@ -260,11 +298,18 @@ test('S5: INSTANT cannot be combined with a LOCK clause (ERROR 1221), and the no
   const msg = findings('ALTER TABLE t ADD COLUMN c int NULL;', { dialect: 'mysql' }).find((f) => f.rule === 'mysql-no-algorithm').message;
   assert.ok(!/INSTANT\|INPLACE, LOCK=NONE/.test(msg));
   assert.match(msg, /ALGORITHM=INSTANT \(alone/);
-  assert.match(findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT, LOCK=NONE;`, { dialect: 'mysql' }).find((f) => f.rule === 'mysql-algorithm-unsupported').message, /ERROR 1221/);
+  assert.match(
+    findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT, LOCK=NONE;`, { dialect: 'mysql' }).find(
+      (f) => f.rule === 'mysql-algorithm-unsupported',
+    ).message,
+    /ERROR 1221/,
+  );
 });
 
 test('error codes in messages: 1800 where INSTANT does not exist, 1845 or 1846 otherwise', () => {
-  const old = findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT;`, { dialect: 'mysql', ...ver('5.7') }).find((f) => f.rule === 'mysql-algorithm-unsupported');
+  const old = findings(`${SET}ALTER TABLE t ADD COLUMN c int NULL, ALGORITHM=INSTANT;`, { dialect: 'mysql', ...ver('5.7') }).find(
+    (f) => f.rule === 'mysql-algorithm-unsupported',
+  );
   assert.match(old.message, /ERROR 1800/);
   const fk = findings(`${SET}ALTER TABLE t ADD INDEX i (c), ALGORITHM=INSTANT;`, { dialect: 'mysql' }).find((f) => f.rule === 'mysql-algorithm-unsupported');
   assert.match(fk.message, /ERROR 1845 or 1846/);
@@ -282,13 +327,27 @@ test('S6: MariaDB WAIT n / NOWAIT before the actions neither fire the timeout ru
 
 test('S8: ENUM members and indexes come from earlier files of the folder and from --schema', (t) => {
   const dir = scratch(t);
-  put(dir, 'm/0001_create.sql', "-- migration-lint: irreversible -- test\nCREATE TABLE `tickets` (`id` bigint NOT NULL, `user_id` bigint NOT NULL, `status` ENUM('a','b') NOT NULL, KEY `k_user` (`user_id`)) ENGINE=InnoDB;\n");
-  const second = put(dir, 'm/0002_alter.sql', `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`tickets\` MODIFY COLUMN \`status\` ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;\nSET SESSION foreign_key_checks = 0;\nALTER TABLE \`tickets\` ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=INPLACE;\n`);
+  put(
+    dir,
+    'm/0001_create.sql',
+    "-- migration-lint: irreversible -- test\nCREATE TABLE `tickets` (`id` bigint NOT NULL, `user_id` bigint NOT NULL, `status` ENUM('a','b') NOT NULL, KEY `k_user` (`user_id`)) ENGINE=InnoDB;\n",
+  );
+  const second = put(
+    dir,
+    'm/0002_alter.sql',
+    `-- migration-lint: irreversible -- test\n${SET}ALTER TABLE \`tickets\` MODIFY COLUMN \`status\` ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;\nSET SESSION foreign_key_checks = 0;\nALTER TABLE \`tickets\` ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=INPLACE;\n`,
+  );
   const rules = (args) => JSON.parse(lintCli([...args, '--format', 'json']).out).findings.map((f) => f.rule);
   // only the second file is linted: the first is replayed
   assert.deepEqual(rules([second]), []);
   // a file elsewhere with --schema
-  const elsewhere = put(dir, 'other/0001_alter.sql', second ? `-- migration-lint: irreversible -- test\n-- migration-lint: dialect mysql\n${SET}ALTER TABLE \`tickets\` MODIFY COLUMN \`status\` ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;\nSET SESSION foreign_key_checks = 0;\nALTER TABLE \`tickets\` ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=INPLACE;\n` : '');
+  const elsewhere = put(
+    dir,
+    'other/0001_alter.sql',
+    second
+      ? `-- migration-lint: irreversible -- test\n-- migration-lint: dialect mysql\n${SET}ALTER TABLE \`tickets\` MODIFY COLUMN \`status\` ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;\nSET SESSION foreign_key_checks = 0;\nALTER TABLE \`tickets\` ADD CONSTRAINT fk FOREIGN KEY (user_id) REFERENCES users (id), ALGORITHM=INPLACE;\n`
+      : '',
+  );
   assert.deepEqual(rules([elsewhere]).sort(), ['mysql-enum-change', 'mysql-fk-implicit-index']);
   assert.deepEqual(rules([elsewhere, '--schema', join(dir, 'm/0001_create.sql')]), []);
 });
@@ -307,7 +366,8 @@ test('instant row versions: only from 8.0.29, and a statement with an index is n
 
 test('instant row versions of earlier files count in a --history style run (only the last file is linted)', (t) => {
   const dir = scratch(t);
-  const body = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `ALTER TABLE \`t\` ADD COLUMN \`c${from + i}\` int NULL, ALGORITHM=INSTANT;`).join('\n');
+  const body = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) => `ALTER TABLE \`t\` ADD COLUMN \`c${from + i}\` int NULL, ALGORITHM=INSTANT;`).join('\n');
   put(dir, 'm/0001_create.sql', '-- migration-lint: irreversible -- test\nCREATE TABLE `t` (`id` int) ENGINE=InnoDB;\n');
   put(dir, 'm/0002_many.sql', `-- migration-lint: irreversible -- test\n${SET}${body(1, 55)}\n`);
   const last = put(dir, 'm/0003_more.sql', `-- migration-lint: irreversible -- test\n${SET}${body(56, 58)}\n`);
@@ -319,7 +379,11 @@ test('instant row versions of earlier files count in a --history style run (only
 test('ENUM append that also changes nullability is not INSTANT; MariaDB 10.3 ADD AFTER is flagged without ALGORITHM', () => {
   const t = afterCreate("CREATE TABLE t (id int, status ENUM('a','b') NOT NULL);");
   has(`${SET}ALTER TABLE t MODIFY COLUMN status ENUM('a','b','c') NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', t);
-  lacks(`${SET}ALTER TABLE t MODIFY COLUMN status ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;`, 'mysql-algorithm-unsupported', afterCreate("CREATE TABLE t (id int, status ENUM('a','b') NOT NULL);"));
+  lacks(
+    `${SET}ALTER TABLE t MODIFY COLUMN status ENUM('a','b','c') NOT NULL, ALGORITHM=INSTANT;`,
+    'mysql-algorithm-unsupported',
+    afterCreate("CREATE TABLE t (id int, status ENUM('a','b') NOT NULL);"),
+  );
   has(`${SET}ALTER TABLE t ADD COLUMN c int NULL AFTER id;`, 'mysql-column-position', ver('mariadb-10.3'));
   lacks(`${SET}ALTER TABLE t ADD COLUMN c int NULL AFTER id;`, 'mysql-column-position', ver('mariadb-10.4'));
 });

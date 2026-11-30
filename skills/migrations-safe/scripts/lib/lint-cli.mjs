@@ -86,7 +86,7 @@ const formatFrom = (argv) => {
 };
 const errorStack = (e) => (typeof e === 'object' && e !== null && 'stack' in e ? e.stack : undefined);
 const errorMessage = (e) => (typeof e === 'object' && e !== null && 'message' in e ? e.message : undefined);
-export const runLintCli = (argv, { out = (s) => console.log(s), err = (s) => console.error(s), name = 'migration-lint.mjs' } = {}) => {
+export const runLintCli = (argv, { out = (s) => console.log(s), err = (s) => console.error(s), name = 'migration-lint.mjs', } = {}) => {
     const format = formatFrom(argv);
     try {
         const opts = parseArgs(argv);

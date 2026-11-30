@@ -7,7 +7,13 @@ const NOT_COLUMN_ADD = /^(?:constraint|primary|foreign|unique|check|supplemental
 const onlineEdition = ({ add, text, edition }) => {
     if (isEE(edition))
         return;
-    const what = REDEFINITION.test(text) ? 'DBMS_REDEFINITION' : /\bmove\b.*\bonline\b/i.test(text) ? 'MOVE ONLINE' : ONLINE.test(text) && /^(?:create|alter)\s+(?:(?:unique|bitmap)\s+)?index\b/i.test(text) ? 'ONLINE index build/rebuild' : null;
+    const what = REDEFINITION.test(text)
+        ? 'DBMS_REDEFINITION'
+        : /\bmove\b.*\bonline\b/i.test(text)
+            ? 'MOVE ONLINE'
+            : ONLINE.test(text) && /^(?:create|alter)\s+(?:(?:unique|bitmap)\s+)?index\b/i.test(text)
+                ? 'ONLINE index build/rebuild'
+                : null;
     if (what)
         add('oracle-online-unsupported-edition', `${what} is an Enterprise Edition feature (Oracle Database Licensing Information, High Availability table): Standard Edition 2 fails with ORA-00439 (feature not enabled) — drop ONLINE and plan the window, or pass --edition ee if production is Enterprise (Oracle Free, which the rehearsal runs, has these features, so the rehearsal cannot show this failure)`);
 };

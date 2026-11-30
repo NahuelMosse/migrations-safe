@@ -21,7 +21,8 @@ const IS_WORD = /[\w$]/;
 const quotedEnd = (sql, i, dialect) => {
     const q = sql[i];
     const prev = sql[i - 1];
-    if (q === '[') { // T-SQL identifier: ]] is a literal ]
+    if (q === '[') {
+        // T-SQL identifier: ]] is a literal ]
         let j = i + 1;
         while (j < sql.length) {
             if (sql[j] === ']') {
@@ -40,8 +41,7 @@ const quotedEnd = (sql, i, dialect) => {
         const end = sql.indexOf(`${close}'`, i + 2);
         return end === -1 ? sql.length : end + 2;
     }
-    const backslash = dialect === 'mysql' && q !== '`'
-        || (dialect === 'postgres' && q === "'" && /[eE]/.test(prev ?? '') && !IS_WORD.test(sql[i - 2] ?? ' '));
+    const backslash = (dialect === 'mysql' && q !== '`') || (dialect === 'postgres' && q === "'" && /[eE]/.test(prev ?? '') && !IS_WORD.test(sql[i - 2] ?? ' '));
     let j = i + 1;
     while (j < sql.length) {
         if (backslash && sql[j] === '\\') {
@@ -68,10 +68,68 @@ const ORACLE_DDL_LINE = /^(?:alter\s+(?:table|index)|create\s+(?:or\s+replace\s+
 const SQLPLUS_COMMAND = /^(?:set\s+(?:define|serveroutput|echo|feedback|verify|sqlblanklines|termout|timing|pagesize|linesize|heading|autocommit|sqlterminator|scan|escape|trimspool|long|numwidth|space)\b|prompt\b|whenever\b|spool\b|exit\b|quit\b|rem(?:ark)?\b|define\b|undefine\b|accept\b|connect\b|conn\b|show\b|column\b|break\b|clear\b|variable\b|store\b|@|start\s+\S)/i;
 const SQLCMD_COMMAND = /^:(?:setvar|on\s+error|r|connect|ed|out|quit|exit|error|list|reset|help|serverlist|xml|perftrace|listvar)\b/i;
 // Words that begin a T-SQL statement. A script without `;` is split where one of them starts a line.
-const TSQL_START = new Set(['alter', 'create', 'drop', 'truncate', 'exec', 'execute', 'declare', 'insert', 'update', 'delete', 'merge', 'select', 'set', 'if', 'while', 'begin', 'commit', 'rollback', 'print', 'use', 'raiserror', 'throw', 'return', 'waitfor', 'grant', 'revoke', 'deny', 'backup', 'restore', 'dbcc', 'checkpoint', 'with']);
-const CONTINUES = new Set(['union', 'intersect', 'except', 'as', 'else', 'then', 'when', 'and', 'or', 'not', 'in', 'is', 'from', 'join', 'by', 'exists', 'values', 'into']);
-const firstWord = (s) => s.trimStart().match(/^[A-Za-z_]\w*/)?.[0].toLowerCase();
-const lastWord = (s) => s.trimEnd().match(/([A-Za-z_]\w*)\W*$/)?.[1]?.toLowerCase();
+const TSQL_START = new Set([
+    'alter',
+    'create',
+    'drop',
+    'truncate',
+    'exec',
+    'execute',
+    'declare',
+    'insert',
+    'update',
+    'delete',
+    'merge',
+    'select',
+    'set',
+    'if',
+    'while',
+    'begin',
+    'commit',
+    'rollback',
+    'print',
+    'use',
+    'raiserror',
+    'throw',
+    'return',
+    'waitfor',
+    'grant',
+    'revoke',
+    'deny',
+    'backup',
+    'restore',
+    'dbcc',
+    'checkpoint',
+    'with',
+]);
+const CONTINUES = new Set([
+    'union',
+    'intersect',
+    'except',
+    'as',
+    'else',
+    'then',
+    'when',
+    'and',
+    'or',
+    'not',
+    'in',
+    'is',
+    'from',
+    'join',
+    'by',
+    'exists',
+    'values',
+    'into',
+]);
+const firstWord = (s) => s
+    .trimStart()
+    .match(/^[A-Za-z_]\w*/)?.[0]
+    .toLowerCase();
+const lastWord = (s) => s
+    .trimEnd()
+    .match(/([A-Za-z_]\w*)\W*$/)?.[1]
+    ?.toLowerCase();
 const shouldSplitTsql = (w, after, buf) => {
     if (!TSQL_START.has(w))
         return false;
@@ -124,7 +182,10 @@ const unwrapTsql = (text) => {
             const end = balancedEnd(s, m[0].length - 1);
             if (end === -1)
                 break;
-            s = s.slice(end).replace(/^\s*(?:is\s+(?:not\s+)?null|(?:=|<>|!=|<|>)\s*[\w@.']+)/i, '').trimStart();
+            s = s
+                .slice(end)
+                .replace(/^\s*(?:is\s+(?:not\s+)?null|(?:=|<>|!=|<|>)\s*[\w@.']+)/i, '')
+                .trimStart();
         }
         else
             break;
@@ -133,8 +194,8 @@ const unwrapTsql = (text) => {
 };
 // The SQL a statement runs through EXEC(N'...') or sp_executesql (EF Core idempotent scripts), or null.
 const dynamicTsql = (text) => {
-    const m = text.match(/^exec(?:ute)?\s*\(\s*N?'((?:[^']|'')*)'\s*\)\s*$/i)
-        || text.match(/^exec(?:ute)?\s+(?:sys\.)?sp_executesql\s+(?:@stmt\s*=\s*)?N'((?:[^']|'')*)'\s*(?:,.*)?$/is);
+    const m = text.match(/^exec(?:ute)?\s*\(\s*N?'((?:[^']|'')*)'\s*\)\s*$/i) ||
+        text.match(/^exec(?:ute)?\s+(?:sys\.)?sp_executesql\s+(?:@stmt\s*=\s*)?N'((?:[^']|'')*)'\s*(?:,.*)?$/is);
     return m ? m[1].replaceAll("''", "'") : null;
 };
 // SQL inside `EXECUTE IMMEDIATE '...'` (or q'[...]') in a PL/SQL block.
@@ -145,7 +206,9 @@ const oracleInner = (text) => [
 // Oracle and Db2 fold unquoted names to upper case and SQL Server compares names case-insensitively: for those
 // dialects every name is compared in lower case, quoted or not. Set by the entry points that read one dialect.
 let caseless = false;
-export const foldNames = (dialect) => { caseless = dialect === 'oracle' || dialect === 'db2' || dialect === 'mssql'; };
+export const foldNames = (dialect) => {
+    caseless = dialect === 'oracle' || dialect === 'db2' || dialect === 'mssql';
+};
 // Splits SQL into the statements of the "up" part. Returns statements with their first line, the
 // directive comments, the block comments, the down section (single-file formats) and runner markers.
 export const parse = (sql, { dialect = 'postgres' } = {}) => {
@@ -153,8 +216,14 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
     const directives = [];
     const comments = [];
     const markers = {
-        goose: false, dbmate: false, sqlMigrate: false, noTransaction: false, rollback: false, liquibase: false,
-        efcore: /__EFMigrationsHistory/.test(sql), sqlpackage: /\btmp_ms_xx_|^\s*:setvar\s+DatabaseName\b/im.test(sql),
+        goose: false,
+        dbmate: false,
+        sqlMigrate: false,
+        noTransaction: false,
+        rollback: false,
+        liquibase: false,
+        efcore: /__EFMigrationsHistory/.test(sql),
+        sqlpackage: /\btmp_ms_xx_|^\s*:setvar\s+DatabaseName\b/im.test(sql),
         separators: new Set(), // batch separators the file uses: GO, /, terminator
     };
     let hasDownSection = false;
@@ -175,8 +244,10 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
     const oracle = dialect === 'oracle';
     const nested = dialect === 'postgres' || mssql;
     foldNames(dialect);
-    const addAll = (inner, extra) => { for (const s of parse(inner, { dialect }).statements)
-        statements.push({ ...s, line: start, batch, ...extra }); };
+    const addAll = (inner, extra) => {
+        for (const s of parse(inner, { dialect }).statements)
+            statements.push({ ...s, line: start, batch, ...extra });
+    };
     const push = (extra = {}) => {
         const raw = buf.trim();
         if (raw) {
@@ -186,7 +257,13 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
                 addAll(dynamic, {});
             else if (text) {
                 const plsql = oracle && !extra.command && ORACLE_BLOCK.test(text);
-                statements.push({ text, line: start, batch, ...(plsql ? { plsql: true, slash: extra.slash === true } : {}), ...(extra.command ? { command: true } : {}) });
+                statements.push({
+                    text,
+                    line: start,
+                    batch,
+                    ...(plsql ? { plsql: true, slash: extra.slash === true } : {}),
+                    ...(extra.command ? { command: true } : {}),
+                });
                 if (plsql)
                     for (const inner of oracleInner(text))
                         addAll(inner, { inner: true });
@@ -224,7 +301,9 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
         if ((mssql || oracle || dialect === 'db2') && /\S/.test(ch) && onlyBlanksBefore(i)) {
             const eol = sql.indexOf('\n', i);
             const rest = sql.slice(i, eol === -1 ? sql.length : eol).trimEnd();
-            const skip = () => { i = eol === -1 ? sql.length : eol; };
+            const skip = () => {
+                i = eol === -1 ? sql.length : eol;
+            };
             if (mssql && /^go(?:\s+\d+)?\s*(?:--.*)?$/i.test(rest)) {
                 markers.separators.add('GO');
                 push();
@@ -290,8 +369,10 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
                 push();
                 break;
             }
-            if (/^\+goose\s+no\s+transaction\b/i.test(body) || /^\+migrate\s+up\b.*\bnotransaction\b/i.test(body)
-                || /^migrate:up\b.*\btransaction:false\b/i.test(body) || /^atlas:txmode\s+none\b/i.test(body))
+            if (/^\+goose\s+no\s+transaction\b/i.test(body) ||
+                /^\+migrate\s+up\b.*\bnotransaction\b/i.test(body) ||
+                /^migrate:up\b.*\btransaction:false\b/i.test(body) ||
+                /^atlas:txmode\s+none\b/i.test(body))
                 markers.noTransaction = true;
             if (/^rollback\b/i.test(body))
                 markers.rollback = true;
@@ -315,8 +396,16 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
                 const rest = d[2].trim();
                 const cut = rest.search(/(^|\s)--(\s|$)/);
                 directives.push({
-                    kind: d[1].toLowerCase(), arg: (cut === -1 ? rest : rest.slice(0, cut)).trim(),
-                    reason: cut === -1 ? '' : rest.slice(cut).replace(/^\s*--\s*/, '').trim(), line, statement,
+                    kind: d[1].toLowerCase(),
+                    arg: (cut === -1 ? rest : rest.slice(0, cut)).trim(),
+                    reason: cut === -1
+                        ? ''
+                        : rest
+                            .slice(cut)
+                            .replace(/^\s*--\s*/, '')
+                            .trim(),
+                    line,
+                    statement,
                 });
             }
             else if (/migration-lint:/i.test(body)) {
@@ -424,7 +513,10 @@ export const parse = (sql, { dialect = 'postgres' } = {}) => {
 };
 // Text of the sections of a single-file migration (goose, dbmate, sql-migrate); whole text when it has no marker.
 export const upPart = (sql) => parse(sql).upSql;
-export const downPart = (sql) => { const p = parse(sql); return p.hasDownSection ? p.downSql : null; };
+export const downPart = (sql) => {
+    const p = parse(sql);
+    return p.hasDownSection ? p.downSql : null;
+};
 // ── Small SQL text helpers ───────────────────────────────────────────────────────────────────────
 export const ident = String.raw `(?:"[^"]+"|\`[^\`]+\`|\[[^\]]+\]|[\w$]+)(?:\.(?:"[^"]+"|\`[^\`]+\`|\[[^\]]+\]|[\w$]+))*`;
 // Last part of a possibly qualified identifier: unquoted names are case-folded, quoted ones keep their case.

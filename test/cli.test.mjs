@@ -10,7 +10,14 @@ const BAD = 'ALTER TABLE orders DROP COLUMN note;\n';
 test('--help exits 0 and prints usage; unknown options and bad values exit 2', () => {
   assert.equal(lintCli(['--help']).code, 0);
   assert.match(lintCli(['--help']).out, /usage: migration-lint/);
-  for (const args of [['--nope', 'x.sql'], ['--dialect', 'oracle', 'x.sql'], ['--runner', 'rails', 'x.sql'], ['--format', 'xml', 'x.sql'], ['--fail-on', 'loud', 'x.sql'], []]) {
+  for (const args of [
+    ['--nope', 'x.sql'],
+    ['--dialect', 'oracle', 'x.sql'],
+    ['--runner', 'rails', 'x.sql'],
+    ['--format', 'xml', 'x.sql'],
+    ['--fail-on', 'loud', 'x.sql'],
+    [],
+  ]) {
     const r = lintCli(args);
     assert.equal(r.code, 2, args.join(' '));
     assert.match(r.err, /could not run/);
@@ -108,7 +115,12 @@ test('GitHub workflow annotations', (t) => {
 
 test('an unexpected crash is exit 2, not 1', () => {
   const lines = [];
-  const code = runLintCli(['-h'], { out: () => { throw new Error('boom'); }, err: (s) => lines.push(s) });
+  const code = runLintCli(['-h'], {
+    out: () => {
+      throw new Error('boom');
+    },
+    err: (s) => lines.push(s),
+  });
   assert.equal(code, 2);
   assert.match(lines.join('\n'), /unexpected error: Error: boom/);
 });
@@ -152,12 +164,21 @@ test('missing-down: only for runners that have downs', (t) => {
   put(prisma, 'prisma/migrations/migration_lock.toml', 'provider = "postgresql"\n');
   put(prisma, 'prisma/migrations/20260301000000_a/migration.sql', 'CREATE TABLE a (id int);\n');
   const p = JSON.parse(lintCli([join(prisma, 'prisma/migrations'), '--format', 'json']).out);
-  assert.deepEqual(p.findings.map((f) => f.rule), []);
+  assert.deepEqual(
+    p.findings.map((f) => f.rule),
+    [],
+  );
 
   const raw = scratch(t);
   put(raw, '0001_a.sql', 'CREATE TABLE a (id int);\n');
-  assert.deepEqual(JSON.parse(lintCli([raw, '--format', 'json']).out).findings.map((f) => f.rule), ['missing-down']);
-  assert.deepEqual(JSON.parse(lintCli([raw, '--runner', 'flyway', '--format', 'json']).out).findings.map((f) => f.rule), []);
+  assert.deepEqual(
+    JSON.parse(lintCli([raw, '--format', 'json']).out).findings.map((f) => f.rule),
+    ['missing-down'],
+  );
+  assert.deepEqual(
+    JSON.parse(lintCli([raw, '--runner', 'flyway', '--format', 'json']).out).findings.map((f) => f.rule),
+    [],
+  );
 });
 
 test('Prisma project: a CREATE INDEX on an existing table fails the run with no missing-down noise', (t) => {
@@ -167,7 +188,10 @@ test('Prisma project: a CREATE INDEX on an existing table fails the run with no 
   put(dir, 'prisma/migrations/20260302000000_idx/migration.sql', 'CREATE INDEX orders_id_idx ON orders (id);\n');
   const r = lintCli([join(dir, 'prisma/migrations'), '--format', 'json']);
   assert.equal(r.code, 1);
-  assert.deepEqual(JSON.parse(r.out).findings.map((f) => f.rule), ['index-without-concurrently']);
+  assert.deepEqual(
+    JSON.parse(r.out).findings.map((f) => f.rule),
+    ['index-without-concurrently'],
+  );
 });
 
 test('dialect comes from migration_lock.toml and from the syntax', (t) => {
@@ -188,20 +212,36 @@ test('dialect comes from migration_lock.toml and from the syntax', (t) => {
 test('a SQLite rebuild in a folder is compared with the table as earlier migrations left it', (t) => {
   const dir = scratch(t);
   put(dir, 'prisma/migrations/migration_lock.toml', 'provider = "sqlite"\n');
-  put(dir, 'prisma/migrations/20260301000000_init/migration.sql', 'CREATE TABLE "tasks" ("id" INTEGER NOT NULL PRIMARY KEY, "title" TEXT NOT NULL, "priority" INTEGER);\n');
-  put(dir, 'prisma/migrations/20260302000000_redefine/migration.sql', [
-    'PRAGMA foreign_keys=OFF;',
-    'CREATE TABLE "new_tasks" ("id" INTEGER NOT NULL PRIMARY KEY, "title" TEXT NOT NULL);',
-    'INSERT INTO "new_tasks" ("id", "title") SELECT "id", "title" FROM "tasks";',
-    'DROP TABLE "tasks";',
-    'ALTER TABLE "new_tasks" RENAME TO "tasks";',
-    'PRAGMA foreign_keys=ON;', ''].join('\n'));
+  put(
+    dir,
+    'prisma/migrations/20260301000000_init/migration.sql',
+    'CREATE TABLE "tasks" ("id" INTEGER NOT NULL PRIMARY KEY, "title" TEXT NOT NULL, "priority" INTEGER);\n',
+  );
+  put(
+    dir,
+    'prisma/migrations/20260302000000_redefine/migration.sql',
+    [
+      'PRAGMA foreign_keys=OFF;',
+      'CREATE TABLE "new_tasks" ("id" INTEGER NOT NULL PRIMARY KEY, "title" TEXT NOT NULL);',
+      'INSERT INTO "new_tasks" ("id", "title") SELECT "id", "title" FROM "tasks";',
+      'DROP TABLE "tasks";',
+      'ALTER TABLE "new_tasks" RENAME TO "tasks";',
+      'PRAGMA foreign_keys=ON;',
+      '',
+    ].join('\n'),
+  );
   const r = lintCli([join(dir, 'prisma/migrations'), '--format', 'json']);
   assert.equal(r.code, 1);
   const f = JSON.parse(r.out).findings;
   assert.deepEqual(f.map((x) => x.rule).sort(), ['rebuild-drops-column', 'transaction-conflict']);
   assert.match(f.find((x) => x.rule === 'rebuild-drops-column').message, /priority/);
-  const withSchema = lintCli([join(dir, 'prisma/migrations/20260302000000_redefine/migration.sql'), '--schema', join(dir, 'prisma/migrations/20260301000000_init'), '--format', 'json']);
+  const withSchema = lintCli([
+    join(dir, 'prisma/migrations/20260302000000_redefine/migration.sql'),
+    '--schema',
+    join(dir, 'prisma/migrations/20260301000000_init'),
+    '--format',
+    'json',
+  ]);
   assert.equal(withSchema.code, 1);
 });
 
@@ -229,7 +269,9 @@ test('--schema applies to stdin as well', (t) => {
     'CREATE TABLE new_tasks (id INTEGER PRIMARY KEY, title TEXT);',
     'INSERT INTO new_tasks (id, title) SELECT id, title FROM tasks;',
     'DROP TABLE tasks;',
-    'ALTER TABLE new_tasks RENAME TO tasks;', ''].join('\n');
+    'ALTER TABLE new_tasks RENAME TO tasks;',
+    '',
+  ].join('\n');
   const r = lintCli(['-', '--dialect', 'sqlite', '--schema', schema, '--format', 'json'], { input: rebuild });
   assert.ok(JSON.parse(r.out).findings.some((f) => f.rule === 'rebuild-drops-column'));
   const without = lintCli(['-', '--dialect', 'sqlite', '--format', 'json'], { input: rebuild });
@@ -251,7 +293,10 @@ test('Liquibase formatted SQL: a --rollback line is the down', (t) => {
   put(dir, 'with.sql', '--liquibase formatted sql\n--changeset ana:1\nCREATE TABLE a (id int);\n--rollback DROP TABLE a;\n');
   put(dir, 'without.sql', '--liquibase formatted sql\n--changeset ana:2\nCREATE TABLE b (id int);\n');
   const f = JSON.parse(lintCli([dir, '--format', 'json']).out).findings;
-  assert.deepEqual(f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`), ['missing-down:without.sql']);
+  assert.deepEqual(
+    f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`),
+    ['missing-down:without.sql'],
+  );
 });
 
 test('Flyway reads executeInTransaction=false from the .conf next to a script', (t) => {
@@ -262,5 +307,8 @@ test('Flyway reads executeInTransaction=false from the .conf next to a script', 
   put(dir, 'sql/V2__b.sql', sql);
   put(dir, 'sql/V2__b.sql.conf', 'executeInTransaction=false\n');
   const f = JSON.parse(lintCli([join(dir, 'sql'), '--format', 'json']).out).findings;
-  assert.deepEqual(f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`), ['concurrently-in-transaction:V1__a.sql']);
+  assert.deepEqual(
+    f.map((x) => `${x.rule}:${x.file.split('/').at(-1)}`),
+    ['concurrently-in-transaction:V1__a.sql'],
+  );
 });

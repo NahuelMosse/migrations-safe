@@ -59,7 +59,10 @@ test('new data-loss and lock rules', () => {
   lacks("DELETE FROM orders WHERE note = 'where';", 'delete-all');
   has('TRUNCATE orders;', 'truncate');
   has("SET lock_timeout = '5s'; ALTER TABLE orders ADD CONSTRAINT pk PRIMARY KEY USING INDEX orders_idx;", 'primary-key-using-index');
-  lacks("SET lock_timeout = '5s'; ALTER TABLE orders ALTER COLUMN id SET NOT NULL; ALTER TABLE orders ADD CONSTRAINT pk PRIMARY KEY USING INDEX orders_idx;", 'primary-key-using-index');
+  lacks(
+    "SET lock_timeout = '5s'; ALTER TABLE orders ALTER COLUMN id SET NOT NULL; ALTER TABLE orders ADD CONSTRAINT pk PRIMARY KEY USING INDEX orders_idx;",
+    'primary-key-using-index',
+  );
 });
 
 test('lock_timeout counts only when set before the first ALTER', () => {
@@ -131,7 +134,10 @@ PRAGMA foreign_keys=ON;`;
 
 */`;
   const f = findings(rebuild(warnings), { dialect: 'sqlite' }).filter((x) => x.rule === 'prisma-data-loss-warning');
-  assert.deepEqual(f.map((x) => x.level), ['error', 'warning']);
+  assert.deepEqual(
+    f.map((x) => x.level),
+    ['error', 'warning'],
+  );
   assert.match(f[0].message, /priority/);
   const schema = new Map([['tasks', new Set(['id', 'title', 'priority'])]]);
   const loses = findings(rebuild(), { dialect: 'sqlite', schema }).find((x) => x.rule === 'rebuild-drops-column');
@@ -163,9 +169,15 @@ test('transactions: the runner wraps the file, so CONCURRENTLY needs its no-tran
   // Flyway runs a script outside a transaction when every statement in it is non-transactional
   lacks('CREATE INDEX CONCURRENTLY i ON orders (a);', 'concurrently-in-transaction', { runner: 'flyway' });
   has('CREATE INDEX CONCURRENTLY i ON orders (a); ANALYZE orders;', 'concurrently-in-transaction', { runner: 'flyway' });
-  has('CREATE INDEX CONCURRENTLY i ON orders (a); CREATE INDEX CONCURRENTLY j ON orders (b); ALTER TABLE orders ADD COLUMN c int;', 'concurrently-in-transaction', { runner: 'flyway' });
+  has(
+    'CREATE INDEX CONCURRENTLY i ON orders (a); CREATE INDEX CONCURRENTLY j ON orders (b); ALTER TABLE orders ADD COLUMN c int;',
+    'concurrently-in-transaction',
+    { runner: 'flyway' },
+  );
   lacks('CREATE INDEX CONCURRENTLY i ON orders (a); ANALYZE orders;', 'concurrently-in-transaction', { runner: 'flyway', noTransaction: true });
-  lacks('SET lock_timeout = 0; CREATE INDEX CONCURRENTLY i ON orders (a); CREATE INDEX CONCURRENTLY j ON orders (b);', 'concurrently-in-transaction', { runner: 'flyway' });
+  lacks('SET lock_timeout = 0; CREATE INDEX CONCURRENTLY i ON orders (a); CREATE INDEX CONCURRENTLY j ON orders (b);', 'concurrently-in-transaction', {
+    runner: 'flyway',
+  });
   // golang-migrate sends the file as one query: an implicit transaction only with several statements
   lacks('CREATE INDEX CONCURRENTLY i ON orders (a);', 'concurrently-in-transaction', { runner: 'golang-migrate' });
   has('CREATE INDEX CONCURRENTLY i ON orders (a); ANALYZE orders;', 'concurrently-in-transaction', { runner: 'golang-migrate' });
@@ -184,7 +196,11 @@ PRAGMA foreign_keys=ON;`;
   assert.equal(pragma[0].level, 'error');
   assert.match(pragma[0].message, /no-transaction mode/);
   assert.match(pragma[0].message, /only helps plain NO ACTION/);
-  assert.equal(findings(rebuild, { dialect: 'sqlite', runner: 'prisma' }).filter((f) => f.rule === 'transaction-conflict').length, 1, 'implicit-transaction runners too');
+  assert.equal(
+    findings(rebuild, { dialect: 'sqlite', runner: 'prisma' }).filter((f) => f.rule === 'transaction-conflict').length,
+    1,
+    'implicit-transaction runners too',
+  );
   assert.equal(findings(rebuild, { dialect: 'sqlite', runner: 'goose' }).find((f) => f.rule === 'transaction-conflict').level, 'error');
   assert.ok(!ids(`-- +goose NO TRANSACTION\n${rebuild}`, { dialect: 'sqlite', runner: 'goose' }).includes('transaction-conflict'));
   assert.deepEqual(ids(rebuild, { dialect: 'sqlite', runner: 'raw' }), ['not-atomic']);
@@ -217,7 +233,7 @@ test('SQL a runner generated (stdin) shows its own transaction: BEGIN means wrap
   assert.ok(generated('BEGIN; CREATE INDEX CONCURRENTLY i ON orders (a); COMMIT;').includes('concurrently-in-transaction'));
 });
 
-test('a DEFAULT E\'..\' string with an escaped quote does not hide the next ALTER action', () => {
+test("a DEFAULT E'..' string with an escaped quote does not hide the next ALTER action", () => {
   has(String.raw`ALTER TABLE orders ADD COLUMN a text DEFAULT E'it\'s,x', ADD COLUMN b int NOT NULL;`, 'not-null-without-default');
 });
 

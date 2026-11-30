@@ -7,8 +7,12 @@ import { makeOracle } from './oracle.mjs';
 import { makePostgres } from './postgres.mjs';
 export { mysqlInput } from './mysql.mjs';
 export const IMAGES = {
-    postgres: 'postgres', mysql: 'mysql', mariadb: 'mariadb',
-    mssql: 'mcr.microsoft.com/mssql/server', oracle: 'gvenzl/oracle-free', db2: 'icr.io/db2_community/db2',
+    postgres: 'postgres',
+    mysql: 'mysql',
+    mariadb: 'mariadb',
+    mssql: 'mcr.microsoft.com/mssql/server',
+    oracle: 'gvenzl/oracle-free',
+    db2: 'icr.io/db2_community/db2',
 };
 // opts: { edition } as given to --edition
 export const makeEngine = (spec, opts = {}) => {

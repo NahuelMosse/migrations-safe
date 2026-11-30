@@ -27,7 +27,9 @@ export const parseEngine = (spec) => {
 };
 // "2" and "2s" are seconds, "500ms" milliseconds.
 export const parseDuration = (text) => {
-    const m = String(text).trim().match(/^(\d+(?:\.\d+)?)\s*(ms|s)?$/i);
+    const m = String(text)
+        .trim()
+        .match(/^(\d+(?:\.\d+)?)\s*(ms|s)?$/i);
     if (!m)
         throw new RehearsalUsageError(`--lock-budget takes a duration such as 2, 2s or 500ms (got "${String(text).slice(0, 20)}")`);
     return Number(m[1]) * (m[2]?.toLowerCase() === 'ms' ? 1 : 1000);
@@ -48,16 +50,25 @@ export const seedBytes = (file) => {
     }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const bootIdOf = (platform, { readText = (p) => readFileSync(p, 'utf8'), run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, windowsHide: true }).stdout } = {}) => {
+export const bootIdOf = (platform, { readText = (p) => readFileSync(p, 'utf8'), run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 5000, windowsHide: true }).stdout, } = {}) => {
     try {
         if (platform === 'linux')
             return readText('/proc/sys/kernel/random/boot_id').trim();
         if (platform === 'darwin')
             return String(run('sysctl', ['-n', 'kern.boottime'])).match(/sec\s*=\s*(\d+)/)?.[1] ?? '';
         if (platform === 'win32')
-            return String(run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString(\'yyyyMMddHHmmss\')'])).trim().match(/^\d{14}$/)?.[0] ?? '';
+            return (String(run('powershell.exe', [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('yyyyMMddHHmmss')",
+            ]))
+                .trim()
+                .match(/^\d{14}$/)?.[0] ?? '');
     }
-    catch { /* no id: the owner is then hostname, platform and distro, as before */ }
+    catch {
+        /* no id: the owner is then hostname, platform and distro, as before */
+    }
     return '';
 };
 export const ownerOf = (host, platform, distro, boot) => [host, platform, distro, boot && `boot-${boot}`].filter(Boolean).join('/');
@@ -75,10 +86,14 @@ const sweepAbandoned = async (print) => {
     const listed = await docker(['ps', '-a', '--filter', 'label=msafe-rehearse=1', '--format', '{{.Names}}\t{{.Label "msafe-owner"}}'], { timeoutMs: 60000 });
     if (listed.code !== 0)
         return;
-    const dead = listed.out.split(/\r?\n/).map((l) => l.trim().split('\t')).filter(([n, owner]) => {
+    const dead = listed.out
+        .split(/\r?\n/)
+        .map((l) => l.trim().split('\t'))
+        .filter(([n, owner]) => {
         const pid = Number(n.match(/^msafe-rehearse-(\d+)-/)?.[1]);
         return owner === OWNER && pid && pid !== process.pid && !pidAlive(pid);
-    }).map(([n]) => n);
+    })
+        .map(([n]) => n);
     for (const n of dead)
         await docker(['rm', '-f', '-v', n], { timeoutMs: 120000 });
     if (dead.length)
@@ -100,12 +115,20 @@ const hookExit = () => {
     if (hooked)
         return;
     hooked = true;
-    const cleanUp = () => { for (const n of live)
-        removeSync(n); live.clear(); for (const n of liveNets)
-        removeNetSync(n); liveNets.clear(); };
+    const cleanUp = () => {
+        for (const n of live)
+            removeSync(n);
+        live.clear();
+        for (const n of liveNets)
+            removeNetSync(n);
+        liveNets.clear();
+    };
     process.on('exit', cleanUp);
     for (const [sig, code] of Object.entries(SIGNAL_EXIT))
-        process.on(sig, () => { cleanUp(); process.exit(code); });
+        process.on(sig, () => {
+            cleanUp();
+            process.exit(code);
+        });
 };
 const ensureDocker = async () => {
     let r;
@@ -113,7 +136,9 @@ const ensureDocker = async () => {
         r = await docker(['version', '--format', '{{.Server.Version}}'], { timeoutMs: 30000 });
     }
     catch (e) {
-        throw new RehearsalUsageError(e.code === 'ENOENT' ? 'docker is not available: the `docker` command was not found in PATH' : `docker is not available: ${e.message}`);
+        throw new RehearsalUsageError(e.code === 'ENOENT'
+            ? 'docker is not available: the `docker` command was not found in PATH'
+            : `docker is not available: ${e.message}`);
     }
     if (r.code !== 0)
         throw new RehearsalUsageError(`docker is not available: the daemon did not answer (${firstLines(r.err, 2) || `exit ${r.code}`})`);
@@ -135,7 +160,10 @@ const startPoller = (eng, c) => {
     let errText = '';
     const state = { stopped: false, died: false, error: null, tail: '' };
     child.stdin.on('error', () => { });
-    child.stderr.setEncoding('utf8').on('data', (d) => { errText += d; state.error = firstLines(errText, 2) || null; });
+    child.stderr.setEncoding('utf8').on('data', (d) => {
+        errText += d;
+        state.error = firstLines(errText, 2) || null;
+    });
     child.stdout.setEncoding('utf8').on('data', (d) => {
         state.tail = `${state.tail}${d}`.slice(-400);
         buf += d;
@@ -152,19 +180,31 @@ const startPoller = (eng, c) => {
                 rows.push(line.split('\t').map((f) => f.trimEnd()));
         }
     });
-    child.on('close', () => { if (!state.stopped)
-        state.died = true; });
-    function send() { if (!state.stopped && child.stdin.writable)
-        child.stdin.write(eng.pollInput()); }
+    child.on('close', () => {
+        if (!state.stopped)
+            state.died = true;
+    });
+    function send() {
+        if (!state.stopped && child.stdin.writable)
+            child.stdin.write(eng.pollInput());
+    }
     send();
     return {
-        samples, state,
-        stop: () => { state.stopped = true; child.stdin.end(); setTimeout(() => child.kill(), 500).unref(); },
+        samples,
+        state,
+        stop: () => {
+            state.stopped = true;
+            child.stdin.end();
+            setTimeout(() => child.kill(), 500).unref();
+        },
     };
 };
 // Median gap between polls in a window, in ms.
 const pollGap = (window) => {
-    const gaps = window.slice(1).map((s, i) => s.t - window[i].t).sort((a, b) => a - b);
+    const gaps = window
+        .slice(1)
+        .map((s, i) => s.t - window[i].t)
+        .sort((a, b) => a - b);
     return gaps.length ? gaps[Math.floor(gaps.length / 2)] : POLL_PAUSE_MS;
 };
 export const locksIn = (samples, t0, t1, tables, normalize = (t) => t) => {
@@ -179,11 +219,13 @@ export const locksIn = (samples, t0, t1, tables, normalize = (t) => t) => {
             const e = seen.get(table) ?? { table, modes: new Set(), first: s.t, last: s.t, polls: 0 };
             e.modes.add(mode);
             e.last = s.t;
-            e.polls = Math.max(e.polls, window.filter((w) => w.rows.some(([m, t]) => normalize(t) === table)).length);
+            e.polls = Math.max(e.polls, window.filter((w) => w.rows.some(([_m, t]) => normalize(t) === table)).length);
             seen.set(table, e);
         }
     }
-    return [...seen.values()].map((e) => ({ table: e.table, modes: [...e.modes].sort(), polls: e.polls, ms: e.last - e.first + gap })).sort((a, b) => b.ms - a.ms);
+    return [...seen.values()]
+        .map((e) => ({ table: e.table, modes: [...e.modes].sort(), polls: e.polls, ms: e.last - e.first + gap }))
+        .sort((a, b) => b.ms - a.ms);
 };
 // ── what the database holds ──────────────────────────────────────────────────────────────────────
 const rows = (text) => text.split(/\r?\n/).filter(Boolean);
@@ -198,7 +240,9 @@ const snapshotOf = async (eng, c) => {
     const meta = await run(eng.queryArgs(c), eng.metaSql, 'reading the schema');
     const tables = new Map();
     // a client can print more than the rows (notices, warnings): only a line with all four fields is a column
-    for (const [schema, table, name, type] of rows(meta).map((l) => l.split('\t').map((f) => f.trimEnd())).filter((f) => f.length === 4)) {
+    for (const [schema, table, name, type] of rows(meta)
+        .map((l) => l.split('\t').map((f) => f.trimEnd()))
+        .filter((f) => f.length === 4)) {
         const key = eng.tableKey(schema, table);
         if (!tables.has(key))
             tables.set(key, { schema, name: table, cols: [] });
@@ -212,7 +256,9 @@ const snapshotOf = async (eng, c) => {
                 const o = JSON.parse(line);
                 stats.set(o.t, o);
             }
-            catch { /* not a result row */ }
+            catch {
+                /* not a result row */
+            }
         }
     }
     const snap = new Map();
@@ -220,10 +266,15 @@ const snapshotOf = async (eng, c) => {
         const s = stats.get(key) ?? { n: 0 };
         snap.set(key, {
             rows: Number(s.n),
-            columns: new Map(t.cols.map((col, i) => [eng.fold ? eng.fold(col.name) : col.name, {
-                    type: col.type, notnull: false, nonNull: Number(s[`c${i}`] ?? 0),
+            columns: new Map(t.cols.map((col, i) => [
+                eng.fold ? eng.fold(col.name) : col.name,
+                {
+                    type: col.type,
+                    notnull: false,
+                    nonNull: Number(s[`c${i}`] ?? 0),
                     fingerprint: [s[`d${i}`], s[`l${i}`], s[`lo${i}`], s[`hi${i}`]].join('|'),
-                }])),
+                },
+            ])),
         });
     }
     return snap;
@@ -312,7 +363,9 @@ export const rehearseDocker = async (opts, print) => {
     for (const f of downFiles ?? [])
         if (statementCount(f, 'down', eng.dialect) === 0)
             throw new RehearsalUsageError(`the down of ${f} has no SQL statements`);
-    const detected = opts.runner ? { id: opts.runner, evidence: '--runner' } : detectRunner(ups[0], { markers: partFor(ups[0], 'up', eng.dialect).markers, fileName: ups[0].split(/[\\/]/).at(-1) });
+    const detected = opts.runner
+        ? { id: opts.runner, evidence: '--runner' }
+        : detectRunner(ups[0], { markers: partFor(ups[0], 'up', eng.dialect).markers, fileName: ups[0].split(/[\\/]/).at(-1) });
     const profile = profileOf(detected.id);
     const allowLoss = new Set(opts.allowLoss ?? []);
     const budget = opts.lockBudgetMs ?? DEFAULT_LOCK_BUDGET_MS;
@@ -332,12 +385,26 @@ export const rehearseDocker = async (opts, print) => {
         // Oracle's instance fails (ORA-00600 ksipc) without a non-loopback interface: it gets a private network with no
         // outside access that nothing else is attached to, which keeps the data as unreachable as --network none does.
         if (eng.needsNetwork) {
-            const net = await docker(['network', 'create', '--internal', '--label', 'msafe-rehearse=1', '--label', `msafe-owner=${OWNER}`, name], { timeoutMs: 60000 });
+            const net = await docker(['network', 'create', '--internal', '--label', 'msafe-rehearse=1', '--label', `msafe-owner=${OWNER}`, name], {
+                timeoutMs: 60000,
+            });
             if (net.code !== 0)
                 throw new RehearsalUsageError(`could not create the private network for ${spec.image}: ${firstLines(net.err, 2)}`);
             liveNets.add(name);
         }
-        const started = await docker(['run', '-d', '--name', name, '--label', 'msafe-rehearse=1', '--label', `msafe-owner=${OWNER}`, '--network', eng.needsNetwork ? name : 'none', ...eng.runArgs({ tmpfs })], { timeoutMs: 120000 });
+        const started = await docker([
+            'run',
+            '-d',
+            '--name',
+            name,
+            '--label',
+            'msafe-rehearse=1',
+            '--label',
+            `msafe-owner=${OWNER}`,
+            '--network',
+            eng.needsNetwork ? name : 'none',
+            ...eng.runArgs({ tmpfs }),
+        ], { timeoutMs: 120000 });
         if (started.code !== 0)
             throw new RehearsalUsageError(`could not start ${spec.image}: ${firstLines(started.err, 2)}`);
         print(`runner: ${profile.label} (${detected.evidence}) · engine ${spec.image} in container ${name}`);
@@ -450,7 +517,7 @@ export const rehearseDocker = async (opts, print) => {
         };
         let stopped = null;
         for (const f of ups)
-            if (!await apply(f, 'up')) {
+            if (!(await apply(f, 'up'))) {
                 stopped = f;
                 break;
             }
@@ -459,15 +526,17 @@ export const rehearseDocker = async (opts, print) => {
         }
         else if (downFiles) {
             for (const f of [...downFiles].reverse())
-                if (!await apply(f, 'down')) {
+                if (!(await apply(f, 'down'))) {
                     stopped = f;
                     break;
                 }
             if (!stopped) {
                 const restored = diff(start, current, 'down', allowLoss).lines.filter((l) => / new, |dropped|columns:/.test(l));
-                print(restored.length ? `after the down(s) the schema differs from the seed: ${restored[0].replace(/\s+/g, ' ')}` : 'after the down(s) the tables and columns match the seed');
+                print(restored.length
+                    ? `after the down(s) the schema differs from the seed: ${restored[0].replace(/\s+/g, ' ')}`
+                    : 'after the down(s) the tables and columns match the seed');
                 for (const f of ups)
-                    if (!await apply(f, 'up')) {
+                    if (!(await apply(f, 'up'))) {
                         stopped = f;
                         break;
                     }

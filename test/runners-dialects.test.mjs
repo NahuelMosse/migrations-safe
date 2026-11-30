@@ -40,12 +40,15 @@ test('runners are detected from the project files and from the SQL they generate
   assert.equal(detectRunner(join(dir, 'dacpac')).id, 'sqlpackage');
   assert.equal(detectRunner(join(dir, 'dbup')).id, 'dbup');
   assert.equal(runnerFromMarkers(parse("INSERT INTO [__EFMigrationsHistory] VALUES (N'x', N'8');", { dialect: 'mssql' }).markers).id, 'efcore');
-  assert.equal(runnerFromMarkers(parse('EXEC sp_rename N\'[tmp_ms_xx_t]\', N\'t\';\n', { dialect: 'mssql' }).markers).id, 'sqlpackage');
+  assert.equal(runnerFromMarkers(parse("EXEC sp_rename N'[tmp_ms_xx_t]', N't';\n", { dialect: 'mssql' }).markers).id, 'sqlpackage');
   assert.equal(runnerFromMarkers(parse(':setvar DatabaseName "app"\nGO\n', { dialect: 'mssql' }).markers).id, 'sqlpackage');
 });
 
 test('Liquibase formatted SQL: runInTransaction:false and a custom endDelimiter are read', () => {
-  const p = parse('--liquibase formatted sql\n--changeset a:1 runInTransaction:false endDelimiter://\nCREATE PROCEDURE p AS BEGIN SELECT 1; END//\nALTER TABLE t ADD c int//\n', { dialect: 'mysql' });
+  const p = parse(
+    '--liquibase formatted sql\n--changeset a:1 runInTransaction:false endDelimiter://\nCREATE PROCEDURE p AS BEGIN SELECT 1; END//\nALTER TABLE t ADD c int//\n',
+    { dialect: 'mysql' },
+  );
   assert.ok(p.markers.noTransaction);
   assert.equal(p.statements.length, 2);
   assert.ok(p.markers.separators.has('terminator'));

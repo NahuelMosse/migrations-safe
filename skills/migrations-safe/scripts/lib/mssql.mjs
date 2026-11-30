@@ -67,8 +67,11 @@ export const tsqlColumn = (def) => {
     const collation = rest.match(/\bcollate\s+([\w]+)/i)?.[1]?.toLowerCase() ?? null;
     const notNull = /\bnot\s+null\b/i.test(rest) || /\bprimary\s+key\b/i.test(rest);
     return {
-        column: name(m[1]), type: m[2].toLowerCase(), length: m[3] === undefined ? null : /^max$/i.test(m[3]) ? 'max' : Number(m[3]),
-        nullable: !notNull, collation,
+        column: name(m[1]),
+        type: m[2].toLowerCase(),
+        length: m[3] === undefined ? null : /^max$/i.test(m[3]) ? 'max' : Number(m[3]),
+        nullable: !notNull,
+        collation,
     };
 };
 const CREATE_TABLE = new RegExp(String.raw `^create\s+table\s+(${ident})\s*\((.*)\)[^)]*$`, 'is');

@@ -81,7 +81,7 @@ export interface Engine {
     errorLines: (text: string) => string[];
     describeError: (line: string) => string;
     metaSql: string;
-    tableKey: (schema: string, table: string) => string;
+    tableKey: (_schema: string, table: string) => string;
     statsSql: (key: string, table: TableRef, cols: ColumnRef[]) => string;
     normalizeLockTable: (t: string) => string;
     shell: (c: string) => string;

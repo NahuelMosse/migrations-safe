@@ -55,13 +55,23 @@ test('SQL Server is inferred from an SSDT .sqlproj', (t) => {
 });
 
 test('an EF Core provider package, a connection string and liquibase.properties name the engine too', (t) => {
-  const hint = (name, text) => { const dir = scratch(t); put(dir, name, text); return hintedDialect(dir)?.dialect; };
+  const hint = (name, text) => {
+    const dir = scratch(t);
+    put(dir, name, text);
+    return hintedDialect(dir)?.dialect;
+  };
   assert.equal(hint('App.csproj', '<ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" /></ItemGroup>'), 'mssql');
   assert.equal(hint('App.csproj', '<PackageReference Include="Oracle.EntityFrameworkCore" Version="8.0.0" />'), 'oracle');
   assert.equal(hint('App.csproj', '<PackageReference Include="IBM.EntityFrameworkCore" Version="8.0.0" />'), 'db2');
   assert.equal(hint('App.csproj', '<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />'), 'postgres');
   assert.equal(hint('appsettings.json', '{"ConnectionStrings":{"Db":"Server=tcp:db,1433;Database=shop;User Id=sa;TrustServerCertificate=True"}}'), 'mssql');
-  assert.equal(hint('appsettings.Development.json', '{"ConnectionStrings":{"Db":"Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=XEPDB1)));User Id=u;Password=p"}}'), 'oracle');
+  assert.equal(
+    hint(
+      'appsettings.Development.json',
+      '{"ConnectionStrings":{"Db":"Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=XEPDB1)));User Id=u;Password=p"}}',
+    ),
+    'oracle',
+  );
   assert.equal(hint('appsettings.json', '{"ConnectionStrings":{"Db":"Host=localhost;Database=shop;Username=app"}}'), 'postgres');
   assert.equal(hint('liquibase.properties', 'url=jdbc:oracle:thin:@//h:1521/XEPDB1\n# url=jdbc:postgresql://x/y\n'), 'oracle');
   assert.equal(hint('docker-compose.yml', 'services:\n  db:\n    image: icr.io/db2_community/db2:11.5.9.0\n'), 'db2');
@@ -100,7 +110,10 @@ test('syntax of one engine beats a weaker hint from the project; --dialect beats
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: postgres:16\n');
   put(dir, 'V1__t.sql', 'ALTER TABLE [dbo].[orders] ADD [note] nvarchar(10) NULL;\nGO\n');
   const r = lintJson(dir);
-  assert.ok(r.rules.some((id) => id.startsWith('mssql-')), r.rules.join());
+  assert.ok(
+    r.rules.some((id) => id.startsWith('mssql-')),
+    r.rules.join(),
+  );
   assert.deepEqual(decideDialect('SELECT 1;', { dialect: 'oracle', project: { dialect: 'mssql' } }), { dialect: 'oracle', source: 'option' });
   assert.equal(decideDialect('SELECT 1;', { project: { dialect: 'mssql', declared: true } }).source, 'declared');
 });
@@ -120,7 +133,11 @@ test('sources that disagree: the most specific one wins and the warning names th
 
 test('sources of the same rank that disagree choose nothing: exit 2 listing the candidates and asking for --dialect or the directive', (t) => {
   const dir = scratch(t);
-  put(dir, 'docker-compose.yml', 'services:\n  app-db:\n    image: mcr.microsoft.com/mssql/server:2022-latest\n  legacy:\n    image: gvenzl/oracle-free:23-slim-faststart\n');
+  put(
+    dir,
+    'docker-compose.yml',
+    'services:\n  app-db:\n    image: mcr.microsoft.com/mssql/server:2022-latest\n  legacy:\n    image: gvenzl/oracle-free:23-slim-faststart\n',
+  );
   put(dir, 'V1__x.sql', DB2_SQL);
   const info = projectDialect(join(dir, 'V1__x.sql'));
   assert.equal(info.dialect, null);
@@ -154,7 +171,11 @@ test('the migration tool configuration outranks what the syntax looks like, and 
   const db2Conf = ['flyway.conf', 'flyway.url=jdbc:db2://h:50000/SHOP\n'];
   const modify = probe(oracleConf, 'ALTER TABLE orders MODIFY status NOT NULL;\n', 'oracle-ddl-lock-timeout');
   assert.ok(!modify.notes.some((n) => /syntax suggested/.test(n)), 'the sniffer reads MODIFY ... NOT NULL as Oracle: nothing to disagree about');
-  const pragma = probe(oracleConf, "DECLARE\n  e EXCEPTION;\n  PRAGMA EXCEPTION_INIT(e, -1430);\nBEGIN\n  EXECUTE IMMEDIATE 'ALTER TABLE orders ADD (c NUMBER)';\nEXCEPTION WHEN e THEN NULL;\nEND;\n/\n", 'oracle-ddl-lock-timeout');
+  const pragma = probe(
+    oracleConf,
+    "DECLARE\n  e EXCEPTION;\n  PRAGMA EXCEPTION_INIT(e, -1430);\nBEGIN\n  EXECUTE IMMEDIATE 'ALTER TABLE orders ADD (c NUMBER)';\nEXCEPTION WHEN e THEN NULL;\nEND;\n/\n",
+    'oracle-ddl-lock-timeout',
+  );
   assert.ok(!pragma.rules.includes('transaction-conflict'), pragma.rules.join());
   const rename = probe(db2Conf, 'ALTER TABLE orders DROP COLUMN note;\nRENAME TABLE orders TO orders_old;\n', 'db2-reorg-pending');
   assert.ok(!rename.notes.some((n) => /syntax suggested/.test(n)), 'RENAME TABLE is valid Db2: no disagreement');
@@ -183,7 +204,11 @@ test('the sniffer does not read Oracle MODIFY or PL/SQL pragmas as MySQL or SQLi
 
 test('only the values under ConnectionStrings count in appsettings*.json', (t) => {
   const dir = scratch(t);
-  put(dir, 'appsettings.json', '{\n  "RabbitMq": { "Url": "host=rabbit;port=5672;username=guest" },\n  // comment\n  "ConnectionStrings": { "Db": "Server=tcp:db,1433;Database=shop;User Id=sa;TrustServerCertificate=True" },\n  "Other": "Host=elsewhere;Database=x"\n}\n');
+  put(
+    dir,
+    'appsettings.json',
+    '{\n  "RabbitMq": { "Url": "host=rabbit;port=5672;username=guest" },\n  // comment\n  "ConnectionStrings": { "Db": "Server=tcp:db,1433;Database=shop;User Id=sa;TrustServerCertificate=True" },\n  "Other": "Host=elsewhere;Database=x"\n}\n',
+  );
   assert.equal(hintedDialect(dir).dialect, 'mssql');
   assert.equal(hintedDialect(dir).conflict, null);
   const only = scratch(t);
@@ -198,15 +223,27 @@ test('Spring Boot: the config in src/main/resources and the build file at the mo
     put(dir, 'src/main/resources/db/migration/V1__x.sql', sql);
     return projectDialect(join(dir, 'src', 'main', 'resources', 'db', 'migration', 'V1__x.sql'));
   };
-  const props = layout({ 'src/main/resources/application.properties': 'spring.datasource.url=jdbc:oracle:thin:@//h:1521/XEPDB1\nspring.datasource.username=app\n' });
+  const props = layout({
+    'src/main/resources/application.properties': 'spring.datasource.url=jdbc:oracle:thin:@//h:1521/XEPDB1\nspring.datasource.username=app\n',
+  });
   assert.deepEqual([props.dialect, props.strong], ['oracle', true]);
   assert.match(props.evidence, /application\.properties/);
-  assert.equal(layout({ 'src/main/resources/application-prod.yml': 'spring:\n  flyway:\n    url: jdbc:sqlserver://h:1433;databaseName=shop\n' }).dialect, 'mssql');
+  assert.equal(
+    layout({ 'src/main/resources/application-prod.yml': 'spring:\n  flyway:\n    url: jdbc:sqlserver://h:1433;databaseName=shop\n' }).dialect,
+    'mssql',
+  );
   assert.equal(layout({ 'src/main/resources/application.yml': 'spring:\n  datasource:\n    driver-class-name: com.ibm.db2.jcc.DB2Driver\n' }).dialect, 'db2');
   assert.equal(layout({ 'src/main/resources/config/application.properties': 'spring.datasource.url=jdbc:mysql://h/shop\n' }).dialect, 'mysql');
-  assert.equal(layout({ 'src/main/resources/application.yml': '# url: jdbc:oracle:thin:@x\nspring:\n  datasource:\n    url: jdbc:postgresql://h/shop\n' }).dialect, 'postgres');
+  assert.equal(
+    layout({ 'src/main/resources/application.yml': '# url: jdbc:oracle:thin:@x\nspring:\n  datasource:\n    url: jdbc:postgresql://h/shop\n' }).dialect,
+    'postgres',
+  );
   // no config in resources: the build file at the module root
-  assert.equal(layout({ 'pom.xml': '<dependencies><dependency><groupId>org.flywaydb</groupId><artifactId>flyway-sqlserver</artifactId></dependency></dependencies>' }).dialect, 'mssql');
+  assert.equal(
+    layout({ 'pom.xml': '<dependencies><dependency><groupId>org.flywaydb</groupId><artifactId>flyway-sqlserver</artifactId></dependency></dependencies>' })
+      .dialect,
+    'mssql',
+  );
   assert.equal(layout({ 'pom.xml': '<dependency><artifactId>flyway-database-oracle</artifactId></dependency>' }).dialect, 'oracle');
   assert.equal(layout({ 'build.gradle.kts': 'dependencies {\n  implementation("org.flywaydb:flyway-database-db2")\n}\n' }).dialect, 'db2');
   assert.equal(layout({ 'build.gradle': "dependencies {\n  implementation 'org.flywaydb:flyway-mysql'\n}" }).dialect, 'mysql');
@@ -214,8 +251,18 @@ test('Spring Boot: the config in src/main/resources and the build file at the mo
   // JDBC drivers are weaker evidence than Flyway's own module, and a Testcontainers dependency says nothing
   const driver = layout({ 'pom.xml': '<dependency><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc11</artifactId></dependency>' });
   assert.deepEqual([driver.dialect, driver.strong], ['oracle', false]);
-  assert.equal(layout({ 'build.gradle': "dependencies {\n  runtimeOnly 'com.microsoft.sqlserver:mssql-jdbc'\n  testImplementation 'org.testcontainers:postgresql'\n}" }).dialect, 'mssql');
-  assert.equal(layout({ 'pom.xml': '<dependency><artifactId>mssql-jdbc</artifactId></dependency><dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>' }).dialect, 'mssql');
+  assert.equal(
+    layout({ 'build.gradle': "dependencies {\n  runtimeOnly 'com.microsoft.sqlserver:mssql-jdbc'\n  testImplementation 'org.testcontainers:postgresql'\n}" })
+      .dialect,
+    'mssql',
+  );
+  assert.equal(
+    layout({
+      'pom.xml':
+        '<dependency><artifactId>mssql-jdbc</artifactId></dependency><dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>',
+    }).dialect,
+    'mssql',
+  );
   assert.equal(layout({ 'pom.xml': '<dependency><artifactId>mysql-connector-j</artifactId></dependency>' }).dialect, 'mysql');
   assert.equal(layout({ 'build.gradle': "dependencies { implementation 'org.mariadb.jdbc:mariadb-java-client' }" }).dialect, 'mysql');
   assert.equal(layout({ 'build.gradle': "dependencies { implementation 'com.ibm.db2:jcc:11.5.9.0' }" }).dialect, 'db2');
@@ -229,7 +276,7 @@ test('Spring Boot end to end: marker-free Oracle SQL under src/main/resources/db
   assert.ok(r.rules.includes('oracle-index-not-online'), r.rules.join());
 });
 
-test('the nearest directory with a hint decides, and Prisma\'s declared provider still outranks the syntax', (t) => {
+test("the nearest directory with a hint decides, and Prisma's declared provider still outranks the syntax", (t) => {
   const dir = scratch(t);
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: postgres:16\n');
   put(dir, 'svc/flyway.conf', 'flyway.url=jdbc:oracle:thin:@//h:1521/XEPDB1\n');
@@ -257,7 +304,10 @@ test('a weak hint gives way to syntax its engine cannot parse, and the note says
   put(dir, 'docker-compose.yml', 'services:\n  db:\n    image: icr.io/db2_community/db2:11.5.9.0\n');
   put(dir, 'V1__x.sql', 'CREATE TABLE orders_new (id int) ENGINE=InnoDB;\n');
   const r = lintJson(dir);
-  assert.ok(r.notes.some((n) => /MySQL rules assume/.test(n)), r.notes.join('\n'));
+  assert.ok(
+    r.notes.some((n) => /MySQL rules assume/.test(n)),
+    r.notes.join('\n'),
+  );
   const note = noteMatching(r.notes, /the syntax suggests MySQL but the project files say Db2/);
   assert.ok(note, r.notes.join('\n'));
   assert.match(note, /docker-compose\.yml/);
@@ -266,7 +316,10 @@ test('a weak hint gives way to syntax its engine cannot parse, and the note says
 });
 
 test('each marker lists the engines that can parse it: shared markers keep the hinted engine, exclusive ones override it', () => {
-  const engines = (sql) => { const c = compatibleEngines(sql); return c && [...c].sort().join(); };
+  const engines = (sql) => {
+    const c = compatibleEngines(sql);
+    return c && [...c].sort().join();
+  };
   // shared markers
   assert.equal(engines('RENAME TABLE a TO b;'), 'db2,mysql');
   assert.equal(engines('ALTER TABLE t ADD c NVARCHAR(10);'), 'db2,mssql,mysql,sqlite');
@@ -290,13 +343,27 @@ test('each marker lists the engines that can parse it: shared markers keep the h
   assert.equal(engines('CREATE TABLE `t` (c VARCHAR2(10));'), '');
   assert.equal(compatibleEngines('ALTER TABLE t ADD c int;'), null);
   const named = (dialect, sql, strong = false) => decideDialect(sql, { project: { dialect, strong, evidence: 'x in y' } });
-  for (const [engine, sql] of [['db2', 'RENAME TABLE a TO b;'], ['db2', 'ALTER TABLE t ADD c NVARCHAR(5);'], ['mysql', 'ALTER TABLE t ADD c NVARCHAR(5);'],
-    ['oracle', 'CALL DBMS_LOCK.SLEEP(1);'], ['db2', "BEGIN EXECUTE IMMEDIATE 'x'; END;"], ['mysql', 'SELECT 1 FROM dual;'], ['oracle', 'ALTER TABLE t MODIFY c VARCHAR(5);'],
-    ['mssql', 'CREATE TABLE [t] (id int);'], ['sqlite', 'CREATE TABLE `t` (id int);'], ['mysql', 'CREATE TABLE `t` (id int);']]) {
+  for (const [engine, sql] of [
+    ['db2', 'RENAME TABLE a TO b;'],
+    ['db2', 'ALTER TABLE t ADD c NVARCHAR(5);'],
+    ['mysql', 'ALTER TABLE t ADD c NVARCHAR(5);'],
+    ['oracle', 'CALL DBMS_LOCK.SLEEP(1);'],
+    ['db2', "BEGIN EXECUTE IMMEDIATE 'x'; END;"],
+    ['mysql', 'SELECT 1 FROM dual;'],
+    ['oracle', 'ALTER TABLE t MODIFY c VARCHAR(5);'],
+    ['mssql', 'CREATE TABLE [t] (id int);'],
+    ['sqlite', 'CREATE TABLE `t` (id int);'],
+    ['mysql', 'CREATE TABLE `t` (id int);'],
+  ]) {
     assert.deepEqual([named(engine, sql).dialect, named(engine, sql).source], [engine, 'inferred'], `${engine}: ${sql}`);
   }
-  for (const [engine, sql, used] of [['db2', 'ALTER TABLE t ADD c VARCHAR2(5);', 'oracle'], ['oracle', 'SELECT 1;\nGO\n', 'mssql'], ['mssql', 'CREATE TABLE t (id int) ENGINE=InnoDB;', 'mysql'],
-    ['postgres', 'ALTER TABLE t ADD [c] int;', 'mssql'], ['mysql', "EXEC sp_rename 'a', 'b';", 'mssql']]) {
+  for (const [engine, sql, used] of [
+    ['db2', 'ALTER TABLE t ADD c VARCHAR2(5);', 'oracle'],
+    ['oracle', 'SELECT 1;\nGO\n', 'mssql'],
+    ['mssql', 'CREATE TABLE t (id int) ENGINE=InnoDB;', 'mysql'],
+    ['postgres', 'ALTER TABLE t ADD [c] int;', 'mssql'],
+    ['mysql', "EXEC sp_rename 'a', 'b';", 'mssql'],
+  ]) {
     assert.deepEqual([named(engine, sql).dialect, named(engine, sql).source], [used, 'syntax'], `${engine}: ${sql}`);
   }
   // the migration tool's own configuration is kept even against a marker its engine cannot parse
@@ -307,7 +374,11 @@ test('each marker lists the engines that can parse it: shared markers keep the h
 test('a connection string that is not a database one, or names no database, is no evidence of PostgreSQL', (t) => {
   const dir = scratch(t);
   put(dir, 'App.csproj', '<Project><ItemGroup><PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.0" /></ItemGroup></Project>');
-  put(dir, 'appsettings.json', '{"ConnectionStrings":{"Db":"Server=tcp:db,1433;Database=shop;User Id=sa","Bus":"host=rabbit;port=5672;username=guest;password=guest"}}');
+  put(
+    dir,
+    'appsettings.json',
+    '{"ConnectionStrings":{"Db":"Server=tcp:db,1433;Database=shop;User Id=sa","Bus":"host=rabbit;port=5672;username=guest;password=guest"}}',
+  );
   const info = hintedDialect(dir);
   assert.equal(info.dialect, 'mssql');
   assert.equal(info.ambiguous, undefined);
@@ -315,7 +386,11 @@ test('a connection string that is not a database one, or names no database, is n
   const only = scratch(t);
   put(only, 'appsettings.json', '{"ConnectionStrings":{"Bus":"host=rabbit;port=5672;username=guest","Cache":"redis:6379","Note":"Host=somewhere"}}');
   assert.equal(hintedDialect(only), null);
-  const pg = (cs) => { const d = scratch(t); put(d, 'appsettings.json', JSON.stringify({ ConnectionStrings: { Db: cs } })); return hintedDialect(d)?.dialect; };
+  const pg = (cs) => {
+    const d = scratch(t);
+    put(d, 'appsettings.json', JSON.stringify({ ConnectionStrings: { Db: cs } }));
+    return hintedDialect(d)?.dialect;
+  };
   assert.equal(pg('Host=localhost;Database=shop;Username=app;Password=x'), 'postgres');
   assert.equal(pg('Server=localhost;Port=5432;Database=shop;User Id=app'), 'postgres');
   assert.equal(pg('Host=localhost;Username=app;Password=x'), undefined, 'a host and a user name are not enough');

@@ -28,7 +28,19 @@ exit: 0 all ran and nothing was lost, 1 a migration failed, lost data or held a 
       2 could not run (bad arguments, docker missing or unreachable, image not pullable)
 sqlite needs Node 22.13+ (node:sqlite); server engines need only the docker CLI`;
 const parseArgs = (argv) => {
-    const opts = { engine: 'sqlite', source: null, dump: false, ups: [], downs: null, runner: null, foreignKeys: null, allowLoss: [], lockBudgetMs: null, keep: false, help: false };
+    const opts = {
+        engine: 'sqlite',
+        source: null,
+        dump: false,
+        ups: [],
+        downs: null,
+        runner: null,
+        foreignKeys: null,
+        allowLoss: [],
+        lockBudgetMs: null,
+        keep: false,
+        help: false,
+    };
     let mode = 'up';
     const value = (i, flag) => {
         if (i + 1 >= argv.length)
@@ -67,7 +79,10 @@ const parseArgs = (argv) => {
                 throw new RehearsalUsageError('--foreign-keys takes on or off');
         }
         else if (a === '--allow-loss')
-            opts.allowLoss = value(i++, a).split(',').map((s) => s.trim()).filter(Boolean);
+            opts.allowLoss = value(i++, a)
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
         else if (a.startsWith('--'))
             throw new RehearsalUsageError(`unknown option ${a}`);
         else if (opts.source === null)
@@ -89,7 +104,13 @@ export const runRehearseCli = async (argv, { out = (s) => console.log(s), err = 
             return 0;
         }
         if (opts.engine === 'sqlite') {
-            for (const [flag, used] of [['--edition', opts.edition !== undefined], ['--dump', opts.dump], ['--keep', opts.keep], ['--lock-budget', opts.lockBudgetMs !== null], ['--disk', opts.disk === true]])
+            for (const [flag, used] of [
+                ['--edition', opts.edition !== undefined],
+                ['--dump', opts.dump],
+                ['--keep', opts.keep],
+                ['--lock-budget', opts.lockBudgetMs !== null],
+                ['--disk', opts.disk === true],
+            ])
                 if (used)
                     throw new RehearsalUsageError(`${flag} needs a server engine: --engine postgres:<tag>, mysql:<tag>, mariadb:<tag>, mssql:<tag>, oracle:<tag> or db2:<tag>`);
             return await rehearse(opts, out);

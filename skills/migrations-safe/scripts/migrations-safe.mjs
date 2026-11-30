@@ -35,8 +35,6 @@ const main = async (argv) => {
         console.error(e.message);
         return 2;
     }
-    return command === 'lint'
-        ? runLintCli(args, { name: 'migrations-safe lint' })
-        : runRehearseCli(args, { name: 'migrations-safe rehearse' });
+    return command === 'lint' ? runLintCli(args, { name: 'migrations-safe lint' }) : runRehearseCli(args, { name: 'migrations-safe rehearse' });
 };
 process.exitCode = await main(process.argv.slice(2));

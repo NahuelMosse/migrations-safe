@@ -10,16 +10,33 @@ export const splitArgs = (text: string): string[] => {
   let quote: string | null = null;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (quote === "'") { if (c === "'") quote = null; else word += c; continue; }
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else word += c;
+      continue;
+    }
     if (quote === '"') {
       if (c === '"') quote = null;
       else if (c === '\\' && (text[i + 1] === '"' || text[i + 1] === '\\')) word += text[++i];
       else word += c;
       continue;
     }
-    if (c === "'" || c === '"') { quote = c; word ??= ''; continue; }
-    if (c === '\\' && i + 1 < text.length) { word = (word ?? '') + text[++i]; continue; }
-    if (/\s/.test(c)) { if (word !== null) { words.push(word); word = null; } continue; }
+    if (c === "'" || c === '"') {
+      quote = c;
+      word ??= '';
+      continue;
+    }
+    if (c === '\\' && i + 1 < text.length) {
+      word = (word ?? '') + text[++i];
+      continue;
+    }
+    if (/\s/.test(c)) {
+      if (word !== null) {
+        words.push(word);
+        word = null;
+      }
+      continue;
+    }
     word = (word ?? '') + c;
   }
   if (quote) throw new UsageError(`unterminated ${quote} quote in the arguments`);
