@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# Compiled by tsc from src/; the sources are the .mts files.
+skills/migrations-safe/scripts/**/*.mjs linguist-generated
+skills/migrations-safe/scripts/**/*.d.mts linguist-generated
