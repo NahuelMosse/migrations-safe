@@ -2,7 +2,7 @@
 // through `docker exec <container> psql|mysql`, so nothing but the docker CLI is needed on the host.
 // It reports per migration the duration, the write-blocking locks it held (polled from a second session),
 // and the same row and column diff as the SQLite rehearsal.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { closeSync, createReadStream, openSync, readSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';

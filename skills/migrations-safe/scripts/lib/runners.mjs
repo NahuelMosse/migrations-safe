@@ -267,10 +267,19 @@ const ancestors = (start, limit = 8) => {
     }
     return out;
 };
-// Runner of the project that owns `path`: config files first, then the markers inside the file, then
-// the file name. `markers` come from parse().
-export const detectRunner = (path, { markers = null, fileName = '' } = {}) => {
-    const dirs = ancestors(startDir(path));
+// The runner the project's own files point to (config files, then .NET projects), or null. Ancestor directories hold
+// the same files for every migration of a folder, so a caller that detects many files passes a `cache` shared by the run.
+const projectRunner = (path, cache) => {
+    const start = startDir(path);
+    const cached = cache?.get(start);
+    if (cached !== undefined)
+        return cached;
+    const found = findProjectRunner(start);
+    cache?.set(start, found);
+    return found;
+};
+const findProjectRunner = (start) => {
+    const dirs = ancestors(start);
     for (const id of CONFIG_PRIORITY) {
         for (const dir of dirs) {
             const hit = PROFILES[id].config.find((c) => existsSync(join(dir, c)));
@@ -285,8 +294,11 @@ export const detectRunner = (path, { markers = null, fileName = '' } = {}) => {
                 return { id, evidence: `${hit} in ${dir}` };
         }
     }
-    return runnerFromMarkers(markers) ?? runnerFromName(fileName) ?? { id: 'raw', evidence: 'no runner config found' };
+    return null;
 };
+// Runner of the project that owns `path`: config files first, then the markers inside the file, then
+// the file name. `markers` come from parse().
+export const detectRunner = (path, { markers = null, fileName = '', cache } = {}) => projectRunner(path, cache) ?? runnerFromMarkers(markers) ?? runnerFromName(fileName) ?? { id: 'raw', evidence: 'no runner config found' };
 // Whether the runner wraps a file in a transaction on this dialect. Oracle commits implicitly on every DDL, so
 // there is no transaction to wrap; Django and Alembic wrap only where the database has transactional DDL.
 export const wrapsFor = (profile, dialect) => {

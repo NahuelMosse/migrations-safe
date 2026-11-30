@@ -55,9 +55,11 @@ export declare const profileOf: (id: string) => Profile;
 export declare const isDialect: (d: string | null | undefined) => d is Dialect;
 export declare const runnerFromMarkers: (markers: Markers | null | undefined) => DetectedRunner | null;
 export declare const runnerFromName: (fileName: string) => DetectedRunner | null;
-export declare const detectRunner: (path: string, { markers, fileName }?: {
+export type ProjectRunnerCache = Map<string, DetectedRunner | null>;
+export declare const detectRunner: (path: string, { markers, fileName, cache }?: {
     markers?: Markers | null;
     fileName?: string;
+    cache?: ProjectRunnerCache;
 }) => DetectedRunner;
 export declare const wrapsFor: (profile: Profile, dialect: string | null | undefined) => "multi" | boolean;
 export declare const wrapsFile: (profile: Profile, { noTransaction, statements, dialect }?: {

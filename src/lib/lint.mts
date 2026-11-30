@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { UsageError } from './errors.mjs';
+import { listDir } from './fs-util.mjs';
 import { HistoryError, historyFindings, isMigrationFile } from './history.mjs';
 import { decodeSql, flat, parse } from './parse.mjs';
 import { ERROR, WARN, lintSql } from './rules.mjs';
@@ -14,7 +15,7 @@ import type { ColumnDef, EnumDef, MysqlState, MysqlVersion } from './mysql.mjs';
 import type { TsqlColumn } from './mssql.mjs';
 import type { Finding } from './rules.mjs';
 import type { HistoryResult } from './history.mjs';
-import type { DetectedRunner, ProjectDialect, ResolvedDecision } from './runners.mjs';
+import type { DetectedRunner, ProjectDialect, ProjectRunnerCache, ResolvedDecision } from './runners.mjs';
 import type { Dialect, Schema } from './types.mjs';
 import type { EditionDialect, ProjectServerVersion } from './server-version.mjs';
 import {
@@ -99,31 +100,50 @@ const sqlFiles = (path: string): string[] => {
     .flatMap((n) => sqlFiles(join(path, n)));
 };
 
+// Names in a directory, read once per run: the checks below ask about the same folders once per file, and a
+// directory listing answers what an existsSync call per candidate would. A directory that cannot be read has no names.
+const FOLDS_CASE = process.platform === 'win32' || process.platform === 'darwin';
+const foldName = (name: string) => (FOLDS_CASE ? name.toLowerCase() : name);
+type DirNames = (dir: string) => { list: string[]; has: (name: string) => boolean };
+const createDirNames = (): DirNames => {
+  const cache = new Map<string, { list: string[]; has: (name: string) => boolean }>();
+  return (dir) => {
+    let entry = cache.get(dir);
+    if (!entry) {
+      const list = listDir(dir);
+      const folded = new Set(list.map(foldName));
+      entry = { list, has: (name) => folded.has(foldName(name)) };
+      cache.set(dir, entry);
+    }
+    return entry;
+  };
+};
+
 // A down that sits next to the file: x.down.sql, folder/down.sql, Flyway's U<n>__x.sql.
-const hasDownSibling = (file: string) => {
+const hasDownSibling = (file: string, names: DirNames) => {
   const b = basename(file);
-  const dir = dirname(file);
+  const siblings = names(dirname(file));
   const candidates: string[] = [];
-  if (/\.up\.sql$/i.test(b)) candidates.push(join(dir, b.replace(/\.up\.sql$/i, '.down.sql')));
-  if (/^up\.sql$/i.test(b)) candidates.push(join(dir, 'down.sql'));
-  if (/^V\d/.test(b)) candidates.push(join(dir, b.replace(/^V/, 'U')));
-  return candidates.some(existsSync);
+  if (/\.up\.sql$/i.test(b)) candidates.push(b.replace(/\.up\.sql$/i, '.down.sql'));
+  if (/^up\.sql$/i.test(b)) candidates.push('down.sql');
+  if (/^V\d/.test(b)) candidates.push(b.replace(/^V/, 'U'));
+  return candidates.some(siblings.has);
 };
 
 // Schema of the tables as earlier migrations of the same folder left them.
-const createSchemaSource = (seed: Schema, learn: LearnFn) => {
+const createSchemaSource = (seed: Schema, learn: LearnFn, names: DirNames) => {
   const groups = new Map<string, { i: number; schema: Schema }>();
   const groupFiles = (file: string) => {
     if (/^migration\.sql$/i.test(basename(file))) {
       const root = dirname(dirname(file));
-      return readdirSync(root)
+      return [...names(root).list]
         .sort()
-        .map((d) => join(root, d, 'migration.sql'))
-        .filter(existsSync);
+        .filter((d) => names(join(root, d)).has('migration.sql'))
+        .map((d) => join(root, d, 'migration.sql'));
     }
     const dir = dirname(file);
-    return readdirSync(dir)
-      .filter((n) => /\.sql$/i.test(n) && !isDownFile(n))
+    return names(dir)
+      .list.filter((n) => /\.sql$/i.test(n) && !isDownFile(n))
       .sort()
       .map((n) => join(dir, n));
   };
@@ -263,14 +283,16 @@ export const lintTargets = (opts: LintOptions): LintTargetsResult => {
     for (const s of parse(sql, { dialect }).statements) learnStatement(flat(s.text), shared, serverNow.v);
   };
   const seed = loadSchemaSeed(opts.schema ?? [], learn);
-  const schemaOf = createSchemaSource(seed, learn);
+  const names = createDirNames();
+  const runners: ProjectRunnerCache = new Map();
+  const schemaOf = createSchemaSource(seed, learn, names);
   const createdBefore = new Set<string>();
   const dialectOfDir = new Map<string, ProjectDialect | null>();
   let editionUsed = false;
   for (const input of inputs) {
     const markers = parse(input.sql).markers;
     const detected: Pick<DetectedRunner, 'id'> = input.file
-      ? detectRunner(input.file, { markers, fileName: basename(input.file) })
+      ? detectRunner(input.file, { markers, fileName: basename(input.file), cache: runners })
       : (runnerFromMarkers(markers) ?? { id: 'raw' });
     const profile = profileOf(opts.runner ?? detected.id);
     if (input.file && !dialectOfDir.has(dirname(input.file))) dialectOfDir.set(dirname(input.file), projectDialect(input.file));
@@ -328,7 +350,7 @@ export const lintTargets = (opts: LintOptions): LintTargetsResult => {
     if (!input.file && r.statements === 0) throw new UsageError('stdin held no SQL statements, so nothing was checked');
     if (input.file && fresh.has(input.file)) r.createdTables.forEach((t) => createdBefore.add(t));
     findings.push(...r.findings.map((f) => ({ ...f, file: input.label })));
-    if (profile.downs && input.file && !r.hasDownSection && !r.markers.rollback && !r.irreversible && !hasDownSibling(input.file))
+    if (profile.downs && input.file && !r.hasDownSection && !r.markers.rollback && !r.irreversible && !hasDownSibling(input.file, names))
       findings.push({
         level: WARN,
         rule: 'missing-down',
