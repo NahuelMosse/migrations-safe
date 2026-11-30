@@ -2,7 +2,7 @@
 // config (Flyway, Liquibase, an SSDT .sqlproj, Spring Boot's application.properties/yml), the build files
 // (Maven, Gradle, .NET project, appsettings) and the compose file that starts the database. Nothing here runs or
 // connects to anything.
-import { readFileSync, readdirSync } from 'node:fs';
+import { listDir, readText as read } from './fs-util.mjs';
 import { join } from 'node:path';
 import type { Dialect } from './types.mjs';
 
@@ -25,21 +25,6 @@ export interface HintedDialect {
   hints: LocatedHint[];
   dir: string;
 }
-
-const read = (p: string): string => {
-  try {
-    return readFileSync(p, 'utf8');
-  } catch {
-    return '';
-  }
-};
-const listDir = (dir: string): string[] => {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
-  }
-};
 
 const JDBC: Record<string, Dialect> = {
   sqlserver: 'mssql',

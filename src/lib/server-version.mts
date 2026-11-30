@@ -1,7 +1,8 @@
 // Server versions and editions the rules depend on, and where a project declares them.
 // A version is { dialect, major, minor, patch, label }; SQL Server uses the release year as `major`
 // (2016, 2019, 2022, 2025). A missing minor or patch means the newest of the series.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { listDirOrNull as readdirSafe, readText as read } from './fs-util.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { UsageError } from './errors.mjs';
 import type { Dialect } from './types.mjs';
@@ -106,20 +107,6 @@ export const versionAtLeast = (v: Pick<ServerVersion, 'major' | 'minor' | 'patch
 
 // ── Where a project declares its server version ────────────────────────────────────────────────────────
 
-const read = (p: string): string => {
-  try {
-    return readFileSync(p, 'utf8');
-  } catch {
-    return '';
-  }
-};
-const readdirSafe = (dir: string): string[] | null => {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return null;
-  }
-};
 const COMPOSE = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml', 'docker-compose.override.yml'];
 
 // image reference -> version text, per dialect

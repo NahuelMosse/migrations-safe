@@ -1,11 +1,13 @@
-import type { AddExtra, Dialect, Level, Schema } from './types.mjs';
+import type { Dialect, Level, Schema } from './types.mjs';
 import type { Profile } from './runners.mjs';
 import type { Markers } from './parse.mjs';
 import type { MysqlState, MysqlVersion } from './mysql.mjs';
 import type { Edition, ServerVersion } from './server-version.mjs';
 import type { TsqlColumn } from './mssql.mjs';
-export declare const ERROR = "error";
-export declare const WARN = "warning";
+import { ERROR, WARN } from './levels.mjs';
+import type { AddAt } from './lint-context.mjs';
+export { ERROR, WARN };
+export type { AddAt };
 export interface Finding {
     level: Level;
     rule: string;
@@ -20,7 +22,6 @@ export interface Rule {
 export declare const RULES: Rule[];
 export declare const RULE_IDS: Set<string>;
 export declare const ruleLevel: (id: string) => Level;
-export type AddAt = (k: number | null, rule: string, message: string, extra?: AddExtra) => void;
 export interface LintContext extends Partial<MysqlState> {
     dialect?: Dialect;
     projectDialect?: Dialect;

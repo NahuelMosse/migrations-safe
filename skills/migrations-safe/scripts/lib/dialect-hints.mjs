@@ -2,24 +2,8 @@
 // config (Flyway, Liquibase, an SSDT .sqlproj, Spring Boot's application.properties/yml), the build files
 // (Maven, Gradle, .NET project, appsettings) and the compose file that starts the database. Nothing here runs or
 // connects to anything.
-import { readFileSync, readdirSync } from 'node:fs';
+import { listDir, readText as read } from './fs-util.mjs';
 import { join } from 'node:path';
-const read = (p) => {
-    try {
-        return readFileSync(p, 'utf8');
-    }
-    catch {
-        return '';
-    }
-};
-const listDir = (dir) => {
-    try {
-        return readdirSync(dir);
-    }
-    catch {
-        return [];
-    }
-};
 const JDBC = {
     sqlserver: 'mssql',
     oracle: 'oracle',
